@@ -121,6 +121,7 @@ public class AE2GravityTech {
         Items.register(modEventBus);
         com.lumina.ae2_gvt.compat.CrystalScience.init(modEventBus);
         com.lumina.ae2_gvt.items.DispatchMarker.register();
+        com.lumina.ae2_gvt.compat.ModCompat.register();
 
         CREATIVE_MODE_TABS.register(modEventBus);
         DataComponents.register(modEventBus);

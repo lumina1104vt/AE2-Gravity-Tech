@@ -10,7 +10,9 @@
     "GridMixin",
     "NetworkStatusMenuMixin",
     "BlockStateBaseMixin",
-    "PlayerPhaseMixin"
+    "PlayerPhaseMixin",
+    "EcoMountMixin",
+    "EcoStatusScreenMixin"
   ],
   "client": [
     "NetworkStatusScreenMixin",

@@ -1,4 +1,4 @@
-package com.lumina.twinstar.compat.mixin;
+package com.lumina.ae2_gvt.mixins;
 
 import appeng.api.networking.IGrid;
 import com.lumina.twinstar.api.ITwinStarService;
@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "cn.dancingsnow.neoecoae.gui.computation.ECOCraftingStatusUI", remap = false)
 public abstract class EcoStatusScreenMixin {
-    @Inject(method = "hasFunctionalHost", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "hasFunctionalHost", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
     private static void twinstarCompat$keepAe2Screen(IGrid grid, CallbackInfoReturnable<Boolean> cir) {
         ITwinStarService twinStar = grid.getService(ITwinStarService.class);
         if (twinStar != null && twinStar.hasHub())

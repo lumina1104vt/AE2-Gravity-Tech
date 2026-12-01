@@ -1,8 +1,8 @@
-package com.lumina.twinstar.compat.mixin;
+package com.lumina.ae2_gvt.mixins;
 
 import appeng.api.storage.IStorageMounts;
 import appeng.api.storage.MEStorage;
-import com.lumina.twinstar.compat.MountedView;
+import com.lumina.ae2_gvt.compat.MountedView;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -23,12 +23,12 @@ public abstract class EcoMountMixin implements MountedView {
     @Unique
     private MEStorage twinstarCompat$storage;
 
-    @Inject(method = "mountInventories", at = @At("HEAD"), remap = false)
+    @Inject(method = "mountInventories", at = @At("HEAD"), remap = false, require = 0)
     private void twinstarCompat$unmounted(IStorageMounts mounts, CallbackInfo ci) {
         twinstarCompat$storage = null;
     }
 
-    @ModifyArg(method = "mountInventories", index = 0, remap = false,
+    @ModifyArg(method = "mountInventories", index = 0, remap = false, require = 0,
             at = @At(value = "INVOKE", target = "Lappeng/api/storage/IStorageMounts;mount(Lappeng/api/storage/MEStorage;I)V"))
     private MEStorage twinstarCompat$remember(MEStorage storage) {
         twinstarCompat$storage = storage;
