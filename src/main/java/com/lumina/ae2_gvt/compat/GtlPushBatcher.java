@@ -1,4 +1,4 @@
-package com.lumina.twinstar.compat;
+package com.lumina.ae2_gvt.compat;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;

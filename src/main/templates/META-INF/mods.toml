@@ -63,3 +63,18 @@ ${mod_description}
     versionRange="[${lumina_multiblock_mod_version},)"
     ordering="AFTER"
     side="BOTH"
+
+# mods this one has adapters for: each may be absent
+[[dependencies."${mod_id}"]]
+    modId="gtlcore"
+    mandatory=false
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies."${mod_id}"]]
+    modId="neoecoae"
+    mandatory=false
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="BOTH"

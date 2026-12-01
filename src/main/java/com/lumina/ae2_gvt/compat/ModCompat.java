@@ -1,13 +1,17 @@
-package com.lumina.twinstar.compat;
+package com.lumina.ae2_gvt.compat;
 
 import com.lumina.twinstar.api.StorageAdapters;
 import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
 
-/** Registers an adapter for each mod it knows that is there. */
-@Mod("twinstar_compat")
-public final class TwinStarCompat {
-    public TwinStarCompat() {
+/**
+ * What is specific to other mods: each is registered through twinstar-api when its mod is there, none of it is in
+ * the engine. Nothing here compiles against those mods (they are called by name).
+ */
+public final class ModCompat {
+    private ModCompat() {
+    }
+
+    public static void register() {
         if (ModList.get().isLoaded("gtlcore")) {
             GtlStorageAdapter.register();
             GtlPushBatcher.register();
