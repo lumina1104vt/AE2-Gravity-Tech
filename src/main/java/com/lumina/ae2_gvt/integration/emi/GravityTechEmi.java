@@ -227,7 +227,7 @@ public class GravityTechEmi implements EmiPlugin {
                 break;
             }
         }
-        SequencePattern.open(new SequencePattern.Request(inputs, outputs, machine, recipe.getId()));
+        SequencePattern.open(new SequencePattern.Request(inputs, outputs, machine));
     }
 
     private static @org.jetbrains.annotations.Nullable GenericStack stackOf(EmiStack stack) {
@@ -314,7 +314,7 @@ public class GravityTechEmi implements EmiPlugin {
                 return false;
             EncodingHelper.encodeProcessingRecipe(menu, inputs, outputs);
             menu.getMachineSlot().setFilterTo(machineOf(recipe));   // an empty stack clears the slot
-            menu.setRecipeChances(recipe.getId());
+            menu.recipeFilled();
             return true;
         }
 

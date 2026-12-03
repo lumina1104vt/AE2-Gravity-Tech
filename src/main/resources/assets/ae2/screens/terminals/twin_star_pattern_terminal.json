@@ -8,6 +8,11 @@
       "bottom": 158,
       "grid": "BREAK_AFTER_3COLS"
     },
+    "PROCESSING_OUTPUTS": {
+      "left": 109,
+      "bottom": 158,
+      "grid": "VERTICAL"
+    },
     "TWIN_STAR_MACHINE": {
       "left": 12,
       "bottom": 158

@@ -49,8 +49,7 @@ import com.lumina.twinstar.algorithm.ae2.RecipeHolder;
 /**
  * JEI's [+] for the Twin-Star Pattern Terminal: fills the recipe's inputs and outputs into the
  * pattern, and the machine slot with the recipe category's work block (its first crafting station), so
- * the player never has to say which machine a pattern is for; the recipe's id goes to the server,
- * which reads the probabilities of its outputs from the recipe. Items and fluids are read directly,
+ * the player never has to say which machine a pattern is for. Items and fluids are read directly,
  * other ingredients (Mekanism's chemicals) through AE2 JEI Integration's converters when installed.
  */
 @JeiPlugin
@@ -228,8 +227,7 @@ public class TwinStarJeiPlugin implements IModPlugin {
                     .map(PatternTransfer::toGenericStack).ifPresent(outputs::add);
         }
         IRecipeCategory<?> category = layout.getRecipeCategory();
-        return SequencePattern.open(new SequencePattern.Request(inputs, outputs, PatternTransfer.machineOf(category),
-                PatternTransfer.idOf(category, layout.getRecipe())));
+        return SequencePattern.open(new SequencePattern.Request(inputs, outputs, PatternTransfer.machineOf(category)));
     }
 
     @Override
@@ -284,20 +282,8 @@ public class TwinStarJeiPlugin implements IModPlugin {
             menu.getMachineSlot().setFilterTo(machineOf(category));   // an empty stack clears the slot
             // also puts in the sub-machines last used with that machine. Not the category's other stations:
             // those are other machines that do the same alone (every modded crafting table), not parts of one
-            menu.setRecipeChances(idOf(category, recipe));
+            menu.recipeFilled();
             return null;
-        }
-
-        @SuppressWarnings("unchecked")
-        private static @Nullable ResourceLocation idOf(@Nullable IRecipeCategory<?> category, Object recipe) {
-            if (category == null) {
-                return null;
-            }
-            try {
-                return ((IRecipeCategory<Object>) category).getRegistryName(recipe);
-            } catch (RuntimeException e) {
-                return null;
-            }
         }
 
         private static @Nullable GenericStack toGenericStack(ITypedIngredient<?> ingredient) {

@@ -8,7 +8,6 @@ import java.util.function.BooleanSupplier;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.lumina.twinstar.algorithm.ae2.PatternChances;
 import com.lumina.twinstar.algorithm.ae2.PatternIgnoreNbt;
 import com.lumina.twinstar.algorithm.ae2.PatternInputFaces;
 import com.lumina.twinstar.algorithm.ae2.PatternInputRoles;
@@ -28,8 +27,8 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * Everything the twin-star pattern terminal remembers besides AE2's own pattern logic: the machine, its sub-machines and
- * tool (ghost items, never dropped), the probability of each output that does not always come, the faces, targets, roles and
- * GUI slots of the materials, the products' GUI slots, the NBT that does not matter, and the recipe JEI last filled it from.
+ * tool (ghost items, never dropped), the faces, targets, roles and
+ * GUI slots of the materials, the products' GUI slots, the NBT that does not matter.
  * The terminal part and the wireless terminal each keep one, and save it their own way.
  */
 public class TwinStarTermState implements InternalInventoryHost {
@@ -39,8 +38,6 @@ public class TwinStarTermState implements InternalInventoryHost {
     private final AppEngInternalInventory machineInv = new AppEngInternalInventory(this, 1, 1);
     private final AppEngInternalInventory toolInv = new AppEngInternalInventory(this, 1, 1);
     private final AppEngInternalInventory subMachineInv = new AppEngInternalInventory(this, TwinStarTerminal.SUB_MACHINES, 1);
-    /** outputs that come only with a probability; an output not listed always comes */
-    private final Map<AEKey, Double> outputChances = new LinkedHashMap<>();
     /** per material the machine faces it goes in through (bits by Direction.get3DDataValue); not listed = not set */
     private final Map<AEKey, Integer> inputFaces = new LinkedHashMap<>();
     /** per material where it goes (PatternInputTargets); not listed = by default */
@@ -74,8 +71,6 @@ public class TwinStarTermState implements InternalInventoryHost {
             sequenceStarts.put(machine, start);
         markForSave();
     }
-    /** the recipe JEI's [+] last filled the slots from: the amount dialog's [JEI] reads its probabilities */
-    private @Nullable ResourceLocation recipe;
 
     /** One ghost slot: the machine the encoded recipe runs in. */
     public InternalInventory getMachineInv() {
@@ -121,38 +116,6 @@ public class TwinStarTermState implements InternalInventoryHost {
         else
             lastSubMachines.put(machine, List.copyOf(subs));
         markForSave();
-    }
-
-    /** Probability of output {@code key} (1 when it always comes). */
-    public double getOutputChance(AEKey key) {
-        return outputChances.getOrDefault(key, 1.0);
-    }
-
-    /** {@code chance} of 1 (or anything not in (0, 1)) means it always comes. */
-    public void setOutputChance(AEKey key, double chance) {
-        if (chance > 0 && chance < 1)
-            outputChances.put(key, chance);
-        else
-            outputChances.remove(key);
-        markForSave();
-    }
-
-    public void clearOutputChances() {
-        if (!outputChances.isEmpty()) {
-            outputChances.clear();
-            markForSave();
-        }
-    }
-
-    public @Nullable ResourceLocation getRecipe() {
-        return recipe;
-    }
-
-    public void setRecipe(@Nullable ResourceLocation recipe) {
-        if (!java.util.Objects.equals(this.recipe, recipe)) {
-            this.recipe = recipe;
-            markForSave();
-        }
     }
 
     /** The faces material {@code key} goes in through (0 = not set). */
@@ -269,7 +232,7 @@ public class TwinStarTermState implements InternalInventoryHost {
         }
     }
 
-    /** What a pattern sets for the machine it is for: gone when the machine changes. Chances and NBT stay (the recipe and the items own them). */
+    /** What a pattern sets for the machine it is for: gone when the machine changes. NBT settings stay (the items own them). */
     public void clearMachineSettings() {
         clearInputFaces();
         clearInputTargets();
@@ -283,7 +246,6 @@ public class TwinStarTermState implements InternalInventoryHost {
         machineInv.clear();
         subMachineInv.clear();
         toolInv.clear();
-        outputChances.clear();
         inputFaces.clear();
         inputTargets.clear();
         inputRoles.clear();
@@ -292,17 +254,12 @@ public class TwinStarTermState implements InternalInventoryHost {
         dispatchDone.clear();
         ignoreNbtInputs.clear();
         ignoreNbtOutputs.clear();
-        recipe = null;
     }
 
     public void read(CompoundTag tag) {
         machineInv.readFromNBT(tag, "machine");
         subMachineInv.readFromNBT(tag, "subMachines");
         toolInv.readFromNBT(tag, "tool");
-        outputChances.clear();
-        if (tag.contains("outputChances"))
-            PatternChances.CODEC.parse(new Dynamic<>(NbtOps.INSTANCE, tag.get("outputChances")))
-                    .result().ifPresent(c -> c.entries().forEach(e -> outputChances.put(e.key(), e.chance())));
         inputFaces.clear();
         if (tag.contains("inputFaces"))
             PatternInputFaces.CODEC.parse(new Dynamic<>(NbtOps.INSTANCE, tag.get("inputFaces")))
@@ -331,7 +288,6 @@ public class TwinStarTermState implements InternalInventoryHost {
         if (tag.contains("dispatchDone"))
             PatternDispatchDone.CODEC.parse(new Dynamic<>(NbtOps.INSTANCE, tag.get("dispatchDone")))
                     .result().ifPresent(d -> dispatchDone.addAll(d.keys()));
-        recipe = tag.contains("recipe") ? ResourceLocation.tryParse(tag.getString("recipe")) : null;
         ignoreNbtInputs.clear();
         ignoreNbtOutputs.clear();
         if (tag.contains("ignoreNbt"))
@@ -358,12 +314,6 @@ public class TwinStarTermState implements InternalInventoryHost {
         machineInv.writeToNBT(tag, "machine");
         subMachineInv.writeToNBT(tag, "subMachines");
         toolInv.writeToNBT(tag, "tool");
-        if (!outputChances.isEmpty()) {
-            List<PatternChances.Entry> entries = new ArrayList<>();
-            outputChances.forEach((k, c) -> entries.add(new PatternChances.Entry(k, c)));
-            PatternChances.CODEC.encodeStart(NbtOps.INSTANCE, new PatternChances(entries))
-                    .result().ifPresent(t -> tag.put("outputChances", t));
-        }
         if (!inputFaces.isEmpty()) {
             List<PatternInputFaces.Entry> entries = new ArrayList<>();
             inputFaces.forEach((k, f) -> entries.add(new PatternInputFaces.Entry(k, f)));
@@ -405,8 +355,6 @@ public class TwinStarTermState implements InternalInventoryHost {
         if (!dispatchDone.isEmpty())
             PatternDispatchDone.CODEC.encodeStart(NbtOps.INSTANCE,
                     new PatternDispatchDone(List.copyOf(dispatchDone))).result().ifPresent(t -> tag.put("dispatchDone", t));
-        if (recipe != null)
-            tag.putString("recipe", recipe.toString());
         if (!ignoreNbtInputs.isEmpty() || !ignoreNbtOutputs.isEmpty())
             PatternIgnoreNbt.CODEC.encodeStart(NbtOps.INSTANCE,
                     new PatternIgnoreNbt(List.copyOf(ignoreNbtInputs), List.copyOf(ignoreNbtOutputs))).result().ifPresent(t -> tag.put("ignoreNbt", t));
