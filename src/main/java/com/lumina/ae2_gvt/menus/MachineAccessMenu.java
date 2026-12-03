@@ -72,8 +72,6 @@ public class MachineAccessMenu extends AEBaseMenu {
     public long total;
     @GuiSync(16)
     public long runsIn;
-    @GuiSync(17)
-    public boolean chance;
     @GuiSync(18)
     public int group;
     @GuiSync(19)
@@ -666,7 +664,6 @@ public class MachineAccessMenu extends AEBaseMenu {
             fed = view.fed();
             total = view.total();
             runsIn = view.runsIn();
-            chance = view.chance();
             updateSlots();
         }
         super.broadcastChanges();

@@ -1,0 +1,127 @@
+package com.lumina.ae2_gvt.recipes;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.AEKeyTypes;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.util.ConfigInventory;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.level.Level;
+
+/**
+ * Whether what a pattern provider hands over is some number of runs of a factory recipe. A pattern the
+ * player multiplied (×64 of everything) is 64 runs of the same recipe as the plain one.
+ */
+public final class PatternMatch {
+    /** per recipe manager (a reload makes a new one): the recipes that make a pattern's outputs */
+    private static final Map<RecipeManager, Map<List<GenericStack>, List<RecipeHolder<GravityProcessingRecipe>>>> CACHE =
+            new WeakHashMap<>();
+    /** the things being checked, laid out as input slots; kept, not made anew for every push */
+    private static final int SCRATCH_SLOTS = 32;
+    private static final ThreadLocal<ConfigInventory> SCRATCH = ThreadLocal.withInitial(() -> {
+        ConfigInventory slots = ConfigInventory.storage(SCRATCH_SLOTS).allowOverstacking(true).build();
+        for (AEKeyType type : AEKeyTypes.getAll())
+            slots.setCapacity(type, Long.MAX_VALUE);
+        return slots;
+    });
+
+    private PatternMatch() {
+    }
+
+    /**
+     * The recipes that make what the pattern says (the factory's own first, then borrowed ones): all recipes
+     * are looked through once for each different output list, not at every push.
+     */
+    public static synchronized List<RecipeHolder<GravityProcessingRecipe>> candidates(Level level, List<GenericStack> outputs) {
+        return CACHE.computeIfAbsent(level.getRecipeManager(), m -> new HashMap<>())
+                .computeIfAbsent(List.copyOf(outputs), wanted -> {
+                    List<RecipeHolder<GravityProcessingRecipe>> found = new ArrayList<>();
+                    for (var list : List.of(BorrowedRecipes.own(level), BorrowedRecipes.of(level)))
+                        for (var holder : list)
+                            if (outputRuns(holder.value(), wanted) > 0)
+                                found.add(holder);
+                    return found;
+                });
+    }
+
+    /** The runs of the recipe that make exactly those outputs (by-products may be left out), or 0. */
+    private static long outputRuns(GravityProcessingRecipe recipe, List<GenericStack> patternOutputs) {
+        Map<AEKey, Long> made = new LinkedHashMap<>();
+        for (GenericStack out : recipe.outputs())
+            made.merge(out.what(), out.amount(), Long::sum);
+        Map<AEKey, Long> wanted = new LinkedHashMap<>();
+        for (GenericStack out : patternOutputs)
+            wanted.merge(out.what(), out.amount(), Long::sum);
+        if (wanted.isEmpty())
+            return 0;
+        var first = wanted.entrySet().iterator().next();
+        Long once = made.get(first.getKey());
+        if (once == null || first.getValue() % once != 0)
+            return 0;
+        long runs = first.getValue() / once;
+        for (var want : wanted.entrySet()) {
+            Long each = made.get(want.getKey());
+            if (each == null || each * runs != want.getValue())
+                return 0;
+        }
+        return runs;
+    }
+
+    /** The amounts by key; the same key in several places is added up. */
+    public static Map<AEKey, Long> sum(KeyCounter[] counters) {
+        Map<AEKey, Long> all = new LinkedHashMap<>();
+        for (KeyCounter counter : counters)
+            for (var entry : counter)
+                if (entry.getLongValue() > 0)
+                    all.merge(entry.getKey(), entry.getLongValue(), Long::sum);
+        return all;
+    }
+
+    /**
+     * The runs of the recipe that make what the pattern says out of exactly what was pushed, or 0 if it is
+     * not this recipe. The pattern may leave by-products out. A catalyst may be pushed along (it stays in
+     * the machine); one that is not pushed has to be among {@code present} already.
+     */
+    public static long runs(GravityProcessingRecipe recipe, List<GenericStack> patternOutputs,
+                            Map<AEKey, Long> pushed, ConfigInventory present) {
+        long runs = outputRuns(recipe, patternOutputs);
+        if (runs == 0 || pushed.isEmpty() || pushed.size() + recipe.catalysts().size() > SCRATCH_SLOTS)
+            return 0;
+
+        // the pushed things, then what is in the machine that can serve as a catalyst
+        ConfigInventory test = SCRATCH.get();
+        test.clear();
+        int slot = 0;
+        for (var entry : pushed.entrySet())
+            test.setStack(slot++, new GenericStack(entry.getKey(), entry.getValue()));
+        for (var catalyst : recipe.catalysts()) {
+            for (int i = 0; i < present.size(); i++)
+                if (present.getKey(i) instanceof AEItemKey item && catalyst.test(item.toStack())) {
+                    test.setStack(slot++, new GenericStack(item, 1));
+                    break;
+                }
+        }
+        long[] taken = recipe.take(new GravityProcessingRecipe.Input(test), runs);
+        if (taken == null)
+            return 0;
+        // nothing pushed may be left over, except catalysts
+        int i = 0;
+        for (var entry : pushed.entrySet()) {
+            if (taken[i++] < entry.getValue()
+                    && !(entry.getKey() instanceof AEItemKey item
+                    && recipe.catalysts().stream().anyMatch(c -> c.test(item.toStack()))))
+                return 0;
+        }
+        return runs;
+    }
+}

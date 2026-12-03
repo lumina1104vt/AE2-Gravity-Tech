@@ -1,6 +1,6 @@
 {
   "$schema": "schema.json",
-  "$comment": "Advanced: the probability of the output",
+  "$comment": "Advanced: GUI slot, done on dispatch, marker, NBT",
   "includes": [
     "common/common.json"
   ],
@@ -10,7 +10,7 @@
       0,
       0,
       176,
-      166
+      138
     ]
   },
   "slots": {
@@ -27,24 +27,6 @@
       "position": {
         "left": 8,
         "top": 6
-      }
-    },
-    "chance_label": {
-      "text": {
-        "translate": "ae2_gvt.pattern.chance"
-      },
-      "position": {
-        "left": 8,
-        "top": 122
-      }
-    },
-    "percent": {
-      "text": {
-        "text": "%"
-      },
-      "position": {
-        "left": 101,
-        "top": 122
       }
     }
   },
@@ -91,18 +73,6 @@
       "width": 12,
       "height": 14
     },
-    "chance": {
-      "left": 48,
-      "top": 120,
-      "width": 50,
-      "height": 12
-    },
-    "recipeChance": {
-      "left": 120,
-      "top": 118,
-      "width": 38,
-      "height": 16
-    },
     "dispatchDone": {
       "left": 8,
       "top": 17,
@@ -117,7 +87,7 @@
     },
     "ignoreNbt": {
       "left": 8,
-      "top": 150,
+      "top": 119,
       "width": 160,
       "height": 12
     }

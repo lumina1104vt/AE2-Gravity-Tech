@@ -15,7 +15,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 
 import com.lumina.ae2_gvt.AE2GravityTech;
-import com.lumina.twinstar.algorithm.ae2.PatternChances;
 import com.lumina.twinstar.algorithm.ae2.PatternInputFaces;
 import com.lumina.twinstar.algorithm.ae2.PatternIgnoreNbt;
 import com.lumina.twinstar.algorithm.ae2.PatternOutputGuiSlots;
@@ -32,9 +31,8 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * AE2's pattern encoding terminal plus the remembered machine and sub-machines (ghost items, never dropped) and the
- * probability of each output that does not always come (by key, like the pattern keeps it), the
- * faces each material goes in through, and the recipe JEI last filled it from.
+ * AE2's pattern encoding terminal plus the remembered machine and sub-machines (ghost items, never dropped), the
+ * faces each material goes in through.
  */
 public class TwinStarPatternTerminalPart extends PatternEncodingTerminalPart implements ITwinStarTermHost {
     private static final ResourceLocation SCREEN_OFF = ResourceLocation.fromNamespaceAndPath(AE2GravityTech.MODID, "part/twin_star_pattern_terminal_off");

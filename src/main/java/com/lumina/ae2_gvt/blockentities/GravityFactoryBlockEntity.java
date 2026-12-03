@@ -1,17 +1,24 @@
 package com.lumina.ae2_gvt.blockentities;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.config.PowerUnit;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.implementations.blockentities.ICraftingMachine;
+import appeng.api.implementations.blockentities.PatternContainerGroup;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.IUpgradeableObject;
 import appeng.api.upgrades.UpgradeInventories;
@@ -28,12 +35,19 @@ import com.lumina.ae2_gvt.blocks.Blocks;
 import com.lumina.ae2_gvt.items.Items;
 import com.lumina.ae2_gvt.recipes.BorrowedRecipes;
 import com.lumina.ae2_gvt.recipes.GravityProcessingRecipe;
+import com.lumina.ae2_gvt.recipes.PatternMatch;
 import com.lumina.ae2_gvt.recipes.Recipes;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -59,10 +73,16 @@ import org.jetbrains.annotations.Nullable;
  * the inputs, the outputs and the gravitons go; none is used up. A run of N costs N times the materials,
  * energy and gravitons and takes the same time. The energy buffer grows with it.
  * <p>
+ * Pattern providers: one against the factory hands it the whole pattern ({@link ICraftingMachine}), so the
+ * recipe is the one that makes what the pattern says, not a guess from the slots. The orders wait in a queue
+ * (the same recipe again, or a multiplied pattern of it, adds to its order); the first one that can run runs,
+ * for no more than what was ordered. Only without orders is a recipe guessed from the slots.
+ * <p>
  * Upgrades: up to 4 AE2 acceleration cards, each one more run step a tick (5× with all four); a
  * recipe still takes the same energy in all.
  */
-public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements InternalInventoryHost, IUpgradeableObject {
+public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements InternalInventoryHost, IUpgradeableObject,
+        ICraftingMachine {
     public static final int MAX_SPEED_CARDS = 4;
     public static final long ENERGY_CAPACITY = 10_000_000, ENERGY_INPUT = 1_000_000;   // FE, FE/t, without chaos matter
     public static final int MAX_CHAOS_MATTER = 16;
@@ -88,6 +108,8 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
     /** copies of the recipe in this run */
     private long runs = 1;
     private @Nullable RecipeHolder<GravityProcessingRecipe> recipe;
+    /** what pattern providers ordered and is still to do, first come first */
+    private final List<Order> orders = new ArrayList<>();
     /** look for a recipe again (the inputs or outputs changed) */
     private boolean recheck = true;
 
@@ -147,6 +169,115 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
         return recipe == null || recipe.value().time() <= 0 ? 0 : Math.min(1000, progress * 1000 / recipe.value().time());
     }
 
+    // ── pattern providers ──
+
+    @Override
+    public PatternContainerGroup getCraftingMachineInfo() {
+        return new PatternContainerGroup(AEItemKey.of(Blocks.GRAVITY_FACTORY.get()),
+                Blocks.GRAVITY_FACTORY.get().getName(), List.<Component>of());
+    }
+
+    /** Always: a provider told no here would put the items in as a pipe does. A busy factory refuses the push. */
+    @Override
+    public boolean acceptsPlans() {
+        return true;
+    }
+
+    @Override
+    public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputHolder, Direction ejectionDirection) {
+        if (level == null || level.isClientSide())
+            return false;
+        dropEmptyOrders(level);
+        Map<AEKey, Long> pushed = PatternMatch.sum(inputHolder);
+        RecipeHolder<GravityProcessingRecipe> match = null;
+        long ordered = 0;
+        for (var holder : PatternMatch.candidates(level, pattern.getOutputs())) {
+            ordered = PatternMatch.runs(holder.value(), pattern.getOutputs(), pushed, inputs);
+            if (ordered > 0) {
+                match = holder;
+                break;
+            }
+        }
+        if (match == null)
+            return false;
+        if (!fits(pushed))
+            return false;
+        Order order = order(match.id());
+        if (order == null)
+            orders.add(order = new Order(match.id()));
+        order.runs += ordered;
+        for (var entry : pushed.entrySet())
+            inputs.insert(entry.getKey(), entry.getValue(), Actionable.MODULATE, IActionSource.ofMachine(this));
+        recheck = true;
+        saveChanges();
+        return true;
+    }
+
+    /** All of it fits into the input slots together. */
+    private boolean fits(Map<AEKey, Long> pushed) {
+        int empty = 0;      // the next empty slot not yet given away
+        for (var entry : pushed.entrySet()) {
+            AEKey key = entry.getKey();
+            long left = entry.getValue(), room = inputs.getMaxAmount(key);
+            for (int i = 0; i < inputs.size() && left > 0; i++)
+                if (key.equals(inputs.getKey(i)))
+                    left -= Math.max(0, room - inputs.getAmount(i));
+            for (; left > 0 && empty < inputs.size(); empty++)
+                if (inputs.getKey(empty) == null)
+                    left -= room;
+            if (left > 0)
+                return false;
+        }
+        return true;
+    }
+
+    private @Nullable Order order(ResourceLocation id) {
+        for (Order order : orders)
+            if (order.recipe.equals(id))
+                return order;
+        return null;
+    }
+
+    /** The order of the recipe being run, if it is an ordered one. */
+    private @Nullable Order runningOrder() {
+        return recipe == null ? null : order(recipe.id());
+    }
+
+    /**
+     * Ends the orders that can't go on: the recipe is gone, or its materials were taken out (a missing
+     * catalyst only makes it wait).
+     */
+    private void dropEmptyOrders(Level level) {
+        for (Iterator<Order> all = orders.iterator(); all.hasNext(); ) {
+            var holder = all.next().holder(level);
+            if (holder != null) {
+                GravityProcessingRecipe r = holder.value();
+                var materials = new GravityProcessingRecipe(r.ingredients(), r.results(), r.time(), r.energy(),
+                        r.gravitons(), r.antigravitons(), r.fluidIngredients(), r.fluidResults(), List.of(),
+                        r.networkCosts());
+                if (materials.take(input(), 1) != null)
+                    continue;
+            }
+            all.remove();
+            setChanged();
+        }
+    }
+
+    /**
+     * The ordered recipe to run: the one half done, else the first in the queue that can run now, else the
+     * first (it waits).
+     */
+    private @Nullable RecipeHolder<GravityProcessingRecipe> nextOrdered(Level level) {
+        if (progress > 0 && runningOrder() != null)
+            return recipe;
+        for (Order order : orders) {
+            var holder = order.holder(level);
+            if (holder != null && canRun(holder.value(), 1))
+                return holder;
+        }
+        return orders.getFirst().holder(level);
+    }
+
     // ── processing ──
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, GravityFactoryBlockEntity factory) {
@@ -194,6 +325,9 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
             runs = runsNow(r);
             if (runs == 0) {
                 runs = 1;
+                // another order may be able to run meanwhile
+                if (orders.size() > 1)
+                    recheck = true;
                 return false;
             }
         }
@@ -211,6 +345,7 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
             return true;
         long[] taken = r.take(input(), runs);
         progress = 0;
+        Order order = runningOrder();
         if (taken == null) {
             recheck = true;
             return false;
@@ -221,6 +356,15 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
         payNetwork(r, runs, Actionable.MODULATE);
         for (GenericStack out : r.outputs())
             add(outputs, out, runs);
+        if (order != null) {
+            order.runs -= runs;
+            if (order.runs <= 0) {
+                orders.remove(order);
+                recipe = null;
+                recheck = true;
+                return false;
+            }
+        }
         // the same recipe again while the inputs still hold it (the rest of this tick's steps go on)
         if (!r.matches(input(), level))
             recipe = null;
@@ -228,11 +372,21 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
         return recipe != null;
     }
 
+    private @Nullable Order order(GravityProcessingRecipe r) {
+        for (Order order : orders)
+            if (order.holder != null && order.holder.value() == r)
+                return order;
+        return null;
+    }
+
     /** The copies of the recipe that can run now: as many as the chaos matter allows and all else can bear. */
     private long runsNow(GravityProcessingRecipe r) {
         if (!canRun(r, 1))
             return 0;
-        long can = 1, cannot = parallel() + 1;
+        // an order is not run past what was ordered
+        Order order = order(r);
+        long most = order == null ? parallel() : Math.min(parallel(), order.runs);
+        long can = 1, cannot = most + 1;
         while (cannot - can > 1) {
             long n = can + (cannot - can) / 2;
             if (canRun(r, n))
@@ -274,6 +428,9 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
 
     private @Nullable RecipeHolder<GravityProcessingRecipe> find(Level level) {
         GravityProcessingRecipe.Input input = input();
+        dropEmptyOrders(level);
+        if (!orders.isEmpty())
+            return nextOrdered(level);
         if (inputs.isEmpty())
             return null;
         if (recipe != null && recipe.value().matches(input, level))
@@ -293,15 +450,20 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
 
     /** The results of that many runs fit into the outputs together. */
     private boolean resultsFit(GravityProcessingRecipe r, long runs) {
-        ConfigInventory test = ConfigInventory.storage(outputs.size()).allowOverstacking(true).build();
-        for (AEKeyType type : AEKeyTypes.getAll())
-            test.setCapacity(type, outputs.getCapacity(type));
-        for (int i = 0; i < outputs.size(); i++)
-            test.setStack(i, outputs.getStack(i));
+        ConfigInventory test = copyOf(outputs);
         for (GenericStack out : r.outputs())
             if (!add(test, out, runs))
                 return false;
         return true;
+    }
+
+    private static ConfigInventory copyOf(ConfigInventory slots) {
+        ConfigInventory copy = ConfigInventory.storage(slots.size()).allowOverstacking(true).build();
+        for (AEKeyType type : AEKeyTypes.getAll())
+            copy.setCapacity(type, slots.getCapacity(type));
+        for (int i = 0; i < slots.size(); i++)
+            copy.setStack(i, slots.getStack(i));
+        return copy;
     }
 
     /** That many runs' worth of a result into the slots; false if not all went in. */
@@ -335,6 +497,14 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
         output.putLong("energy", energy.stored);
         output.putInt("progress", progress);
         output.putLong("runs", runs);
+        ListTag queue = new ListTag();
+        for (Order order : orders) {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("recipe", order.recipe.toString());
+            tag.putLong("runs", order.runs);
+            queue.add(tag);
+        }
+        output.put("orders", queue);
     }
 
     @Override
@@ -350,6 +520,16 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
         energy.stored = input.getLong("energy");
         progress = input.getInt("progress");
         runs = Math.max(1, input.getLong("runs"));
+        orders.clear();
+        for (Tag entry : input.getList("orders", Tag.TAG_COMPOUND)) {
+            CompoundTag tag = (CompoundTag) entry;
+            ResourceLocation id = ResourceLocation.tryParse(tag.getString("recipe"));
+            if (id != null && tag.getLong("runs") > 0) {
+                Order order = new Order(id);
+                order.runs = tag.getLong("runs");
+                orders.add(order);
+            }
+        }
         recheck = true;
     }
 
@@ -381,6 +561,32 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
                 }
             }
             inv.clear();
+        }
+    }
+
+    /** A recipe a pattern provider ordered, and the runs of it still to do. */
+    private static final class Order {
+        final ResourceLocation recipe;
+        long runs;
+        /** the recipe of that id, in the recipes it was looked up in */
+        private @Nullable RecipeHolder<GravityProcessingRecipe> holder;
+        private @Nullable RecipeManager from;
+
+        Order(ResourceLocation recipe) {
+            this.recipe = recipe;
+        }
+
+        @Nullable
+        RecipeHolder<GravityProcessingRecipe> holder(Level level) {
+            if (from != level.getRecipeManager()) {
+                from = level.getRecipeManager();
+                holder = null;
+                for (var list : List.of(BorrowedRecipes.own(level), BorrowedRecipes.of(level)))
+                    for (var found : list)
+                        if (holder == null && found.id().equals(recipe))
+                            holder = found;
+            }
+            return holder;
         }
     }
 

@@ -745,7 +745,7 @@ public class MachineAccessScreen extends AEBaseScreen<MachineAccessMenu> impleme
             g.fill(BAR_X, BAR_Y, BAR_X + w, BAR_Y + BAR_H, 0xFF4CAF50);
         }
         String key = switch (state) {
-            case WORKING -> menu.chance ? "working_chance" : "working";
+            case WORKING -> "working";
             default -> state.name().toLowerCase(Locale.ROOT);
         };
         int color = switch (state) {

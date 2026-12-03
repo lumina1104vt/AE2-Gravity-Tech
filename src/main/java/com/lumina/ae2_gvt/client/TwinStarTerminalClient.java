@@ -7,7 +7,6 @@ import com.lumina.ae2_gvt.menus.Menus;
 import com.lumina.ae2_gvt.payload.OpenArmorModulesPayload;
 import com.lumina.ae2_gvt.terminal.TwinStarTerminal;
 
-import com.lumina.twinstar.algorithm.ae2.PatternChances;
 import com.lumina.twinstar.algorithm.ae2.PatternInputFaces;
 import com.lumina.twinstar.storage.TwinstarContent;
 
@@ -79,13 +78,6 @@ public final class TwinStarTerminalClient {
             if (tool != null) {
                 event.getToolTip().add(Component.translatable("ae2_gvt.pattern.tool", tool.value().getName(new ItemStack(tool)))
                         .withStyle(ChatFormatting.GRAY));
-            }
-            PatternChances chances = event.getItemStack().get(TwinstarContent.PATTERN_CHANCES.get());
-            if (chances != null) {
-                for (PatternChances.Entry e : chances.entries()) {
-                    event.getToolTip().add(Component.translatable("ae2_gvt.pattern.output_chance", AEKeyRendering.getDisplayName(e.key()),
-                            String.format(java.util.Locale.ROOT, "%.4g%%", e.chance() * 100)).withStyle(ChatFormatting.GRAY));
-                }
             }
             var targets = event.getItemStack().get(TwinstarContent.PATTERN_INPUT_TARGETS.get());
             if (targets != null) {

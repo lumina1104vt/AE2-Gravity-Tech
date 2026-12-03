@@ -215,7 +215,7 @@ public class GravityTechEmi implements EmiPlugin {
                 break;
             }
         }
-        SequencePattern.open(new SequencePattern.Request(inputs, outputs, machine, recipe.getId()));
+        SequencePattern.open(new SequencePattern.Request(inputs, outputs, machine));
     }
 
     private static @org.jetbrains.annotations.Nullable GenericStack stackOf(EmiStack stack) {

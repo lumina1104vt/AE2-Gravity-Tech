@@ -3,11 +3,9 @@ package com.lumina.ae2_gvt.terminal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.lumina.twinstar.algorithm.ae2.PatternChances;
 import com.lumina.twinstar.algorithm.ae2.PatternInputFaces;
 import com.lumina.twinstar.algorithm.ae2.PatternIgnoreNbt;
 import com.lumina.twinstar.algorithm.ae2.PatternInputGuiSlots;
@@ -17,7 +15,6 @@ import com.lumina.ae2_gvt.items.DispatchMarker;
 import com.lumina.twinstar.algorithm.ae2.PatternInputRoles;
 import com.lumina.twinstar.algorithm.ae2.PatternInputTargets;
 import com.lumina.twinstar.storage.TwinstarContent;
-import com.lumina.twinstar.tools.RecipeChances;
 
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.GenericStack;
@@ -27,26 +24,22 @@ import appeng.menu.me.items.PatternEncodingTermMenu;
 import appeng.menu.slot.FakeSlot;
 import appeng.parts.encoding.EncodingMode;
 import net.minecraft.core.Holder;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeHolder;
 
 /**
  * AE2's pattern encoding menu, locked to the processing layout, plus the machine ghost slot and the
- * sub-machine ones (blocks near the machine some materials go into; set in their own dialog), the
- * probability of each output (set in the amount dialog of an output slot, or read from the recipe
- * by JEI's [+]) and the machine faces each material goes in through (set in the amount dialog of an
+ * sub-machine ones (blocks near the machine some materials go into; set in their own dialog), and
+ * the machine faces each material goes in through (set in the amount dialog of an
  * input slot; used by interfaces set to "specified") or where else it goes (its sub-machines, in front
  * of the machine). Extending AE2's menu keeps its ME grid,
  * encoding and recipe-transfer handling.
  */
 public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
-    private static final String SET_OUTPUT_CHANCE = "setOutputChance";
-    private static final String RECIPE_CHANCES = "recipeChances";
+    private static final String RECIPE_FILLED = "recipeFilled";
     private static final String SET_INPUT_FACES = "setInputFaces";
     private static final String SET_INPUT_TARGET = "setInputTarget";
     private static final String SET_INPUT_ROLE = "setInputRole";
@@ -61,18 +54,9 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
     private final FakeSlot machineSlot;
     private final List<FakeSlot> subMachineSlots = new ArrayList<>();
     private final FakeSlot toolSlot;
-    /** Per processing output slot its probability ("" = always), ';' between slots: what the dialog shows. */
-    @GuiSync(200)
-    public String outputChances = "";
     /** Per processing input slot the face bits of what is in it ("" = not set), ';' between slots. */
     @GuiSync(201)
     public String inputFaces = "";
-    /**
-     * Per processing output slot its probability by the recipe JEI's [+] filled the slots from, ';'
-     * between slots: what the dialog's [JEI] button puts back ("" = no such recipe, 1 = always).
-     */
-    @GuiSync(202)
-    public String recipeChances = "";
     /** Per processing input slot where what is in it goes ("" = into the machine), ';' between slots. */
     @GuiSync(203)
     public String inputTargets = "";
@@ -96,14 +80,11 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
     /** Per processing output slot: 1 when it counts as made once the run's materials are in the machine (a marker always does). */
     @GuiSync(210)
     public String outputDone = "";
-    /** the probabilities of {@link TwinStarTermState#getRecipe()}, read once per recipe */
-    private @Nullable ResourceLocation readRecipe;
-    private @Nullable Map<String, Double> readChances;
-    /** the encoded pattern slot as last seen: one put in loads its probabilities, like AE2 loads the rest */
+    /** the encoded pattern slot as last seen: one put in loads its settings, like AE2 loads the rest */
     private ItemStack lastEncoded = ItemStack.EMPTY;
     /**
      * While AE2 encodes: the pattern it puts in the slot is not one put in by the player, so it must not reset the
-     * probabilities and faces; it did, and every pattern came out without them.
+     * faces and the other settings; it did, and every pattern came out without them.
      */
     private boolean encoding;
 
@@ -129,8 +110,7 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
             host.getLogic().setMode(EncodingMode.PROCESSING);
             lastEncoded = encodedSlot().getItem().copy();
         }
-        registerClientAction(SET_OUTPUT_CHANCE, String.class, this::receiveOutputChance);
-        registerClientAction(RECIPE_CHANCES, String.class, this::receiveRecipeChances);
+        registerClientAction(RECIPE_FILLED, this::receiveRecipeFilled);
         registerClientAction(SET_INPUT_FACES, String.class, this::receiveInputFaces);
         registerClientAction(SET_INPUT_TARGET, String.class, this::receiveInputTarget);
         registerClientAction(SET_INPUT_ROLE, String.class, this::receiveInputRole);
@@ -148,7 +128,7 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
 
     /**
      * AE2 encodes a processing pattern; we turn it into a synthesis pattern (same data) and stamp
-     * the machine on it (or clear a stale one), and the probabilities of its outputs.
+     * the machine on it (or clear a stale one).
      */
     @Override
     public void encode() {
@@ -207,22 +187,7 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
             // the next pattern for this machine starts with them
             host.state().setLastSubMachines(machine.getItem(), subs.stream().map(Holder::value).toList());
         }
-        List<PatternChances.Entry> chances = new ArrayList<>();
-        for (FakeSlot slot : getProcessingOutputSlots()) {
-            GenericStack out = GenericStack.fromItemStack(slot.getItem());
-            if (out == null || chances.stream().anyMatch(e -> e.key().equals(out.what()))) {
-                continue;
-            }
-            double c = host.state().getOutputChance(out.what());
-            if (c < 1) {
-                chances.add(new PatternChances.Entry(out.what(), c));
-            }
-        }
-        if (chances.isEmpty()) {
-            pattern.remove(TwinstarContent.PATTERN_CHANCES.get());
-        } else {
-            pattern.set(TwinstarContent.PATTERN_CHANCES.get(), new PatternChances(chances));
-        }
+        pattern.remove(TwinstarContent.OLD_CHANCES.get());
         List<PatternInputFaces.Entry> faces = new ArrayList<>();
         for (FakeSlot slot : getProcessingInputSlots()) {
             GenericStack in = GenericStack.fromItemStack(slot.getItem());
@@ -428,7 +393,6 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
     public void clear() {
         super.clear();
         if (this.isServerSide()) {
-            host.state().clearOutputChances();
             host.state().clearInputFaces();
             host.state().clearInputTargets();
             host.state().clearInputRoles();
@@ -436,7 +400,6 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
             host.state().clearOutputGuiSlots();
             host.state().clearDispatchDone();
             host.state().clearIgnoreNbt();
-            host.state().setRecipe(null);
             clearSubMachines();
         }
     }
@@ -483,11 +446,11 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
             if (!encoding && !ItemStack.matches(now, lastEncoded)) {
                 lastEncoded = now.copy();
                 if (PatternDetailsHelper.isEncodedPattern(now)) {
-                    // a pattern put in: AE2 fills the grid from it, the probabilities come along
-                    host.state().clearOutputChances();
-                    PatternChances c = now.get(TwinstarContent.PATTERN_CHANCES.get());
-                    if (c != null) {
-                        c.entries().forEach(e -> host.state().setOutputChance(e.key(), e.chance()));
+                    // a pattern put in: AE2 fills the grid from it. What an older version marked as only coming
+                    // sometimes is not carried along
+                    var maybe = now.get(TwinstarContent.OLD_CHANCES.get());
+                    if (maybe != null) {
+                        dropOutputs(maybe::has);
                     }
                     host.state().clearInputFaces();
                     PatternInputFaces f = now.get(TwinstarContent.PATTERN_INPUT_FACES.get());
@@ -524,24 +487,11 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
                     if (t != null) {
                         t.entries().forEach(e -> host.state().setInputTarget(e.key(), e.target()));
                     }
-                    host.state().setRecipe(null);
                     loadMachines(now);
                     machineSeen = machineSlot.getItem().isEmpty() ? null : machineSlot.getItem().getItem();
                 }
             }
-            StringBuilder sb = new StringBuilder();
             FakeSlot[] outs = getProcessingOutputSlots();
-            for (int i = 0; i < outs.length; i++) {
-                if (i > 0) {
-                    sb.append(';');
-                }
-                GenericStack out = GenericStack.fromItemStack(outs[i].getItem());
-                double c = out == null ? 1 : host.state().getOutputChance(out.what());
-                if (c < 1) {
-                    sb.append(c);
-                }
-            }
-            outputChances = sb.toString();
             StringBuilder ob = new StringBuilder();
             for (int i = 0; i < outs.length; i++) {
                 if (i > 0) {
@@ -557,7 +507,6 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
             StringBuilder sb2 = new StringBuilder();
             host.state().getSequenceStarts().forEach((id, n) -> sb2.append(sb2.isEmpty() ? "" : ";").append(id).append('=').append(n));
             sequenceStarts = sb2.toString();
-            recipeChances = recipeChancesBySlot(outs);
             StringBuilder fb = new StringBuilder();
             FakeSlot[] ins = getProcessingInputSlots();
             for (int i = 0; i < ins.length; i++) {
@@ -620,122 +569,47 @@ public class TwinStarPatternTermMenu extends PatternEncodingTermMenu {
         super.broadcastChanges();
     }
 
-    // ── probabilities ──
+    // ── what an older version marked as only coming sometimes ──
 
-    /** The probability shown for processing output slot {@code index} (1 = always). */
-    public double getOutputChance(int index) {
-        String[] parts = outputChances.split(";", -1);
-        if (index < 0 || index >= parts.length || parts[index].isEmpty()) {
-            return 1;
-        }
-        try {
-            return Double.parseDouble(parts[index]);
-        } catch (NumberFormatException e) {
-            return 1;
-        }
-    }
-
-    /** Client: sets the probability of what is in processing output slot {@code index}. */
-    public void setOutputChance(int index, double chance) {
-        sendClientAction(SET_OUTPUT_CHANCE, index + ";" + String.format(Locale.ROOT, "%.17g", chance));
-    }
-
-    private void receiveOutputChance(String arg) {
-        String[] parts = arg.split(";");
-        if (parts.length != 2) {
-            return;
-        }
-        try {
-            int index = Integer.parseInt(parts[0]);
-            double chance = Double.parseDouble(parts[1]);
-            FakeSlot[] outs = getProcessingOutputSlots();
-            if (index < 0 || index >= outs.length) {
-                return;
-            }
-            GenericStack out = GenericStack.fromItemStack(outs[index].getItem());
-            if (out != null) {
-                host.state().setOutputChance(out.what(), chance);
-            }
-        } catch (NumberFormatException e) {
-            // a malformed request: ignore it
-        }
-    }
-
-    /**
-     * Client, after JEI's [+] filled the slots: the recipe it came from, so the server reads the
-     * probabilities of its outputs from the recipe (null: none known, every output always comes).
-     */
-    public void setRecipeChances(@Nullable ResourceLocation recipe) {
-        sendClientAction(RECIPE_CHANCES, recipe == null ? "" : recipe.toString());
+    /** Client, after JEI's [+] filled the slots. */
+    public void recipeFilled() {
+        sendClientAction(RECIPE_FILLED);
     }
 
     /** The slots JEI filled arrived before this (same connection, in order). */
-    private void receiveRecipeChances(String id) {
-        host.state().clearOutputChances();
+    private void receiveRecipeFilled() {
         clearSubMachines();
-        ResourceLocation rl = id.isEmpty() ? null : ResourceLocation.tryParse(id);
-        host.state().setRecipe(rl);
-        Map<String, Double> byId = chancesOf(rl);
-        if (byId == null) {
-            return;
-        }
-        for (FakeSlot slot : getProcessingOutputSlots()) {
+    }
+
+    /**
+     * Empties the processing output slots holding something {@code maybe} says only comes sometimes, the others move
+     * up. Of the same thing in two slots the first stays: which of them is the sure one is not known.
+     */
+    private void dropOutputs(java.util.function.Predicate<appeng.api.stacks.AEKey> maybe) {
+        FakeSlot[] outs = getProcessingOutputSlots();
+        List<ItemStack> kept = new ArrayList<>();
+        java.util.Set<appeng.api.stacks.AEKey> seen = new java.util.HashSet<>();
+        boolean dropped = false;
+        for (FakeSlot slot : outs) {
             GenericStack out = GenericStack.fromItemStack(slot.getItem());
             if (out == null) {
                 continue;
             }
-            Double c = byId.get(out.what().getId().toString());
-            if (c != null) {
-                host.state().setOutputChance(out.what(), c);
+            boolean again = !seen.add(out.what());
+            if (maybe.test(out.what()) && (again || java.util.Arrays.stream(outs).filter(o -> {
+                GenericStack s = GenericStack.fromItemStack(o.getItem());
+                return s != null && s.what().equals(out.what());
+            }).count() == 1)) {
+                dropped = true;
+            } else {
+                kept.add(slot.getItem().copy());
             }
         }
-    }
-
-    /** The probabilities of recipe {@code id}'s outputs by item id; null when there is no such recipe. */
-    private @Nullable Map<String, Double> chancesOf(@Nullable ResourceLocation id) {
-        if (id == null) {
-            return null;
+        if (!dropped) {
+            return;
         }
-        if (!id.equals(readRecipe)) {
-            var level = getPlayer().level();
-            RecipeHolder<?> recipe = level.getRecipeManager().byKey(id).orElse(null);
-            readRecipe = id;
-            readChances = recipe == null ? null : RecipeChances.of(recipe.value(), level.registryAccess());
-        }
-        return readChances;
-    }
-
-    private String recipeChancesBySlot(FakeSlot[] outs) {
-        Map<String, Double> byId = chancesOf(host.state().getRecipe());
-        if (byId == null) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < outs.length; i++) {
-            if (i > 0) {
-                sb.append(';');
-            }
-            GenericStack out = GenericStack.fromItemStack(outs[i].getItem());
-            if (out != null) {
-                sb.append(byId.getOrDefault(out.what().getId().toString(), 1.0));
-            }
-        }
-        return sb.toString();
-    }
-
-    /**
-     * The probability of processing output slot {@code index} by the recipe JEI filled the slots
-     * from (1 = always); null when the slots did not come from a known recipe.
-     */
-    public @Nullable Double getRecipeChance(int index) {
-        String[] parts = recipeChances.split(";", -1);
-        if (recipeChances.isEmpty() || index < 0 || index >= parts.length || parts[index].isEmpty()) {
-            return null;
-        }
-        try {
-            return Double.parseDouble(parts[index]);
-        } catch (NumberFormatException e) {
-            return null;
+            outs[i].setFilterTo(i < kept.size() ? kept.get(i) : ItemStack.EMPTY);
         }
     }
 

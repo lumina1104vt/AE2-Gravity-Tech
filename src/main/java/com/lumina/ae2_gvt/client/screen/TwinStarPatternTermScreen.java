@@ -36,7 +36,7 @@ import net.minecraft.world.item.ItemStack;
  * AE2's pattern encoding screen with our processing panel drawn over AE2's (input grid moved right,
  * machine slot at its top-left) and the mode tabs hidden. Slot and widget positions come from
  * assets/ae2/screens/terminals/twin_star_pattern_terminal.json. The amount dialog of an output slot
- * also sets its probability ({@link SetOutputAmountScreen}, shown in the slot's corner); the one of
+ * has more settings ({@link SetOutputAmountScreen}); the one of
  * an input slot its faces ({@link SetInputAmountScreen}); the one of the machine slot, like the field
  * under it, opens the sub-machines ({@link SubMachineScreen}).
  */
@@ -85,7 +85,7 @@ public class TwinStarPatternTermScreen extends PatternEncodingTermScreen<TwinSta
     }
 
     /**
-     * Pick-item click on an output slot: our dialog with the probability; on an input slot: ours with
+     * Pick-item click on an output slot: our dialog; on an input slot: ours with
      * the faces; anything else as AE2 does it.
      */
     @Override
@@ -124,7 +124,7 @@ public class TwinStarPatternTermScreen extends PatternEncodingTermScreen<TwinSta
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    /** An output that comes only with a probability shows it in the slot's top-left corner. */
+    /** The empty tool slot shows a faint hammer. */
     @Override
     public void renderSlot(GuiGraphics guiGraphics, Slot slot) {
         super.renderSlot(guiGraphics, slot);
@@ -133,24 +133,6 @@ public class TwinStarPatternTermScreen extends PatternEncodingTermScreen<TwinSta
             int x = slot.x + 3, y = slot.y + 2;
             guiGraphics.fill(x, y, x + 10, y + 4, 0xFF8B8BA6);
             guiGraphics.fill(x + 4, y + 4, x + 6, y + 12, 0xFF8B8BA6);
-            return;
-        }
-        Slot[] outputs = menu.getProcessingOutputSlots();
-        for (int i = 0; i < outputs.length; i++) {
-            if (outputs[i] != slot) {
-                continue;
-            }
-            double c = menu.getOutputChance(i);
-            if (c < 1 && slot.hasItem()) {
-                String text = SetOutputAmountScreen.percent(c) + "%";
-                var pose = guiGraphics.pose();
-                pose.pushPose();
-                pose.translate(slot.x, slot.y, 300);
-                pose.scale(0.5f, 0.5f, 1);
-                guiGraphics.drawString(font, text, 0, 0, 0xFFE070, true);
-                pose.popPose();
-            }
-            return;
         }
     }
 

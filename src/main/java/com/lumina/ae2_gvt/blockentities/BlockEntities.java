@@ -120,6 +120,8 @@ public final class BlockEntities {
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, GRAVITY_FACTORY.get(),
                 (be, ctx) -> be.getFluidHandler());
         event.registerBlockEntity(AECapabilities.GENERIC_INTERNAL_INV, GRAVITY_FACTORY.get(), (be, ctx) -> be.getInputs());
+        // pattern providers hand it the whole pattern
+        event.registerBlockEntity(AECapabilities.CRAFTING_MACHINE, GRAVITY_FACTORY.get(), (be, ctx) -> be);
         // the fusion controller: on the ME network; its inputs take anything, as an ME interface's storage
         event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, FUSION_CONTROLLER.get(), (be, ctx) -> be);
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, FUSION_CONTROLLER.get(),

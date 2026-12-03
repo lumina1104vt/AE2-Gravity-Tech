@@ -43,9 +43,9 @@ public final class SequencePattern {
 
     /**
      * A recipe to make a sequence pattern of: one entry per slot of the recipe in order, null for an empty one; what it
-     * makes; the machine it is for (empty: none); the recipe, for the probabilities it gives (null: none).
+     * makes; the machine it is for (empty: none).
      */
-    public record Request(List<@Nullable GenericStack> inputs, List<GenericStack> outputs, ItemStack machine, @Nullable ResourceLocation recipeId) {
+    public record Request(List<@Nullable GenericStack> inputs, List<GenericStack> outputs, ItemStack machine) {
     }
 
     /** The recipe fits the open terminal's slots. */
@@ -104,7 +104,7 @@ public final class SequencePattern {
             set(outs[i], r.outputs().get(i));
         }
         menu.getMachineSlot().setFilterTo(r.machine());   // an empty stack clears the slot
-        menu.setRecipeChances(r.recipeId());
+        menu.recipeFilled();
         // back to the terminal, as JEI's [+] does: this dialog and the recipe screen (JEI's, EMI's) are no container screens
         var mc = Minecraft.getInstance();
         for (int guard = 0; guard < 4 && mc.screen != null
