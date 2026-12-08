@@ -54,6 +54,10 @@ public class FusionControllerScreen extends AEBaseScreen<FusionControllerMenu> {
         super(menu, playerInventory, title, style);
         widgets.add("setCap", new TabButton(Icon.LEVEL_ENERGY, Component.translatable("gui.ae2_gvt.fusion.cap"),
                 btn -> switchToScreen(new FusionCapScreen(this))));
+        if (menu.getToolbox().isPresent())
+            widgets.add("toolbox", new appeng.client.gui.widgets.ToolboxPanel(style, menu.getToolbox().getName()));
+        widgets.add("upgrades", new appeng.client.gui.widgets.UpgradesPanel(menu.getSlots(appeng.menu.SlotSemantics.UPGRADE),
+                () -> appeng.api.upgrades.Upgrades.getTooltipLinesForMachine(com.lumina.ae2_gvt.blocks.Blocks.FUSION_CONTROLLER.get())));
         widgets.add("progressBar", new ProgressBar(menu, style.getImage("progressBar"), ProgressBar.Direction.VERTICAL));
     }
 

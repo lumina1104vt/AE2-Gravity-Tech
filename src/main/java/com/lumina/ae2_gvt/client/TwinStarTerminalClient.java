@@ -143,6 +143,7 @@ public final class TwinStarTerminalClient {
                 case com.lumina.twinstar.algorithm.ae2.PatternInputTargets.SUB -> "sub";
                 case com.lumina.twinstar.algorithm.ae2.PatternInputTargets.FRONT_BLOCK -> "front_block";
                 case com.lumina.twinstar.algorithm.ae2.PatternInputTargets.FRONT_DROP -> "front_drop";
+                case com.lumina.twinstar.algorithm.ae2.PatternInputTargets.RIGHT_CLICK -> "right_click";
                 default -> "machine";
             };
             return Component.translatable("ae2_gvt.pattern.target." + k,

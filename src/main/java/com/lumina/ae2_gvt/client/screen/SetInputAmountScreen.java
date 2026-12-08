@@ -188,6 +188,7 @@ public class SetInputAmountScreen extends AESubScreen<TwinStarPatternTermMenu, T
                     case PatternInputTargets.DEFAULT -> "default";
                     case PatternInputTargets.SUB -> "sub";
                     case PatternInputTargets.FRONT_BLOCK, PatternInputTargets.FRONT_DROP -> "front";
+                    case PatternInputTargets.RIGHT_CLICK -> "right_click";
                     default -> "machine";
                 })));
         boolean front = PatternInputTargets.isFront(target);

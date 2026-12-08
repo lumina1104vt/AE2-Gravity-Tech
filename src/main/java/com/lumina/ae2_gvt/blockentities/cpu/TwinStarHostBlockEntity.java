@@ -61,6 +61,7 @@ public abstract class TwinStarHostBlockEntity extends AENetworkBlockEntity
     private final IItemHandler insertOnly = new InsertOnly();
     /** jobs the engine left here while the hub is off a grid (chunk unloaded, network split) */
     private @Nullable CompoundTag parkedJobs;
+    private @Nullable CompoundTag requests;
 
     protected TwinStarHostBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState blockState) {
         super(type, pos, blockState);
@@ -220,6 +221,17 @@ public abstract class TwinStarHostBlockEntity extends AENetworkBlockEntity
     }
 
     @Override
+    public @Nullable CompoundTag getRequestsTag() {
+        return requests;
+    }
+
+    @Override
+    public void setRequestsTag(@Nullable CompoundTag tag) {
+        requests = tag;
+        saveChanges();
+    }
+
+    @Override
     public void markJobsChanged() {
         saveChanges();
     }
@@ -301,9 +313,12 @@ public abstract class TwinStarHostBlockEntity extends AENetworkBlockEntity
             jobs = parkedJobs;
         if (jobs != null)
             data.put(JOBS_TAG, jobs);
+        if (requests != null)
+            data.put(REQUESTS_TAG, requests);
     }
 
     private static final String JOBS_TAG = "twinstarJobs";
+    private static final String REQUESTS_TAG = "twinstarRequests";
 
     @Override
     public void loadTag(CompoundTag data) {
@@ -312,6 +327,7 @@ public abstract class TwinStarHostBlockEntity extends AENetworkBlockEntity
         repack();
         decoded = null;
         parkedJobs = data.contains(JOBS_TAG, Tag.TAG_COMPOUND) ? data.getCompound(JOBS_TAG).copy() : null;
+        requests = data.contains(REQUESTS_TAG, Tag.TAG_COMPOUND) ? data.getCompound(REQUESTS_TAG).copy() : null;
     }
 
     /** Saved as a decimal string (any size); older saves stored a long. */

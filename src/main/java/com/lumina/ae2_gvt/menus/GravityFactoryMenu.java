@@ -20,6 +20,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 
 public class GravityFactoryMenu extends AEBaseMenu {
+    /** AE2's toolbox: the cards of a carried Network Tool, put into the machine from here. */
+    private final appeng.menu.ToolboxMenu toolbox;
     private final GravityFactoryBlockEntity factory;
     /** the factory's input and output slots, and what each shows */
     private final Map<Slot, Held> held = new IdentityHashMap<>();
@@ -52,6 +54,7 @@ public class GravityFactoryMenu extends AEBaseMenu {
         }
         this.addSlot(new AppEngSlot(factory.getCatalyst(), 0), GravityFactory.CATALYST);
         setupUpgrades(factory.getUpgrades());
+        toolbox = new appeng.menu.ToolboxMenu(this);
         this.createPlayerInventorySlots(playerInventory);
     }
 
@@ -99,9 +102,14 @@ public class GravityFactoryMenu extends AEBaseMenu {
             from.inventory().insert(from.index(), key, stack.getCount(), Actionable.MODULATE);
     }
 
+    public appeng.menu.ToolboxMenu getToolbox() {
+        return toolbox;
+    }
+
     @Override
     public void broadcastChanges() {
         if (isServerSide()) {
+            toolbox.tick();
             progress = factory.progressPermille();
             energy = factory.energyStored();
             energyCapacity = factory.energyCapacity();

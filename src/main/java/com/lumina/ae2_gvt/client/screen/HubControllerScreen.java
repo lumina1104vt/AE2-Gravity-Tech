@@ -7,6 +7,8 @@ import com.lumina.ae2_gvt.AE2GravityTech;
 import com.lumina.ae2_gvt.menus.HubControllerMenu;
 import com.lumina.ae2_gvt.hub.TwinStarHubBlockEntity;
 import com.lumina.twinstar.client.TheoryScreen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import com.lumina.corelib.util.BigAmountFormat;
 
 import appeng.client.gui.AEBaseScreen;
@@ -39,6 +41,10 @@ public class HubControllerScreen extends AEBaseScreen<HubControllerMenu> {
     private static final Blitter SLOT_FRAME = Blitter.texture(
             new ResourceLocation(AE2GravityTech.MODID, "textures/gui/twin_star_hub.png"), 256, 256).src(200, 0, 19, 19);
 
+    /** an arrow into a tray */
+    private static final String[] MIGRATE_ICON = {
+            "...##...", "...##...", ".######.", "..####..", "...##...", "#......#", "#......#", "########"};
+
     private final Scrollbar scrollbar;
     private int shown;
 
@@ -49,6 +55,30 @@ public class HubControllerScreen extends AEBaseScreen<HubControllerMenu> {
         addToLeftToolbar(TheoryScreen.button(0, 0, () -> TheoryScreen.open(null, () -> this)));
         // what this network's machines used up lately; comes back to this screen
         addToLeftToolbar(com.lumina.twinstar.client.UsageScreen.button(0, 0, () -> com.lumina.twinstar.client.UsageScreen.open(() -> this)));
+        addToLeftToolbar(migrateButton());
+    }
+
+    /** Shift-click only: it takes patterns out of providers all over the network. */
+    private Button migrateButton() {
+        Button button = new Button(0, 0, 16, 16, Component.translatable("gui.ae2_gvt.twin_star_hub.migrate"), b -> {
+            if (hasShiftDown())
+                menu.migratePatterns();
+        }, supplier -> supplier.get()) {
+            @Override
+            protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+                g.pose().pushPose();
+                g.pose().translate(0, 0, 10);
+                g.fill(getX(), getY(), getX() + width, getY() + height, isHoveredOrFocused() ? 0xFFA082F0 : 0xFF4E4474);
+                g.fill(getX() + 1, getY() + 1, getX() + width - 1, getY() + height - 1, isHoveredOrFocused() ? 0xFF2C2642 : 0xFF1E1C2C);
+                for (int row = 0; row < 8; row++)
+                    for (int col = 0; col < 8; col++)
+                        if (MIGRATE_ICON[row].charAt(col) == '#')
+                            g.fill(getX() + 4 + col, getY() + 4 + row, getX() + 5 + col, getY() + 5 + row, 0xFFDEDEEA);
+                g.pose().popPose();
+            }
+        };
+        button.setTooltip(Tooltip.create(Component.translatable("gui.ae2_gvt.twin_star_hub.migrate.tooltip")));
+        return button;
     }
 
     @Override

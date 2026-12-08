@@ -58,8 +58,15 @@ public final class AnnihilationBlast {
     public static final int RADIUS = 64;
     /** How deep the patches of sky stone reach into the crater wall. */
     private static final int WALL = 4;
-    /** Blocks looked at per tick, for all blasts together. */
-    private static final int BUDGET = 60_000;
+    /**
+     * How long a tick may be spent on blasts, for all of them together: the game stays smooth, the crater takes as long as it
+     * takes. (A fixed number of blocks a tick stalled the game whenever it cost more than a tick's time.)
+     */
+    private static final long SLICE_NANOS = 20_000_000L;
+    /** Blocks between looks at the clock. */
+    private static final int CLOCK_EVERY = 256;
+    /** Ticks between looks for living things in the blast. */
+    private static final int ENTITY_EVERY = 4;
     private static final float KILL = 1_000_000, SHOCKWAVE = 40;
     public static final ResourceKey<DamageType> DAMAGE =
             ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(AE2GravityTech.MODID, "annihilation"));
@@ -86,7 +93,15 @@ public final class AnnihilationBlast {
         return (x + 128) << 16 | (y + 128) << 8 | (z + 128);
     }
 
-    private static IntArrayList[] shells() {
+    /** The table is two and a half million steps: built beside the game once the server is up, not in the tick of the first blast. */
+    @SubscribeEvent
+    static void warmUp(net.minecraftforge.event.server.ServerStartingEvent event) {
+        Thread t = new Thread(AnnihilationBlast::shells, "annihilation-shells");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static synchronized IntArrayList[] shells() {
         if (shells == null) {
             int reach = RADIUS + WALL;
             IntArrayList[] built = new IntArrayList[reach + 1];
@@ -110,7 +125,7 @@ public final class AnnihilationBlast {
         final Vec3 at;
         final Set<UUID> hit = new HashSet<>();
         final SimplexNoise patches;
-        int radius, index;
+        int radius, index, ticks;
 
         Blast(ServerLevel level, BlockPos centre) {
             this.level = level;
@@ -120,23 +135,30 @@ public final class AnnihilationBlast {
         }
 
         /** Runs on; true when done. */
-        boolean step(int budget) {
+        boolean step(long deadline) {
             IntArrayList[] all = shells();
             BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-            while (budget > 0 && radius < all.length) {
+            int looked = 0;
+            boolean late = false;
+            while (!late && radius < all.length) {
                 IntArrayList shell = all[radius];
-                for (; index < shell.size() && budget > 0; index++, budget--) {
+                for (; index < shell.size(); index++) {
+                    if (++looked % CLOCK_EVERY == 0 && System.nanoTime() >= deadline) {
+                        late = true;
+                        break;
+                    }
                     int o = shell.getInt(index);
                     p.set(centre.getX() + (o >> 16 & 255) - 128, centre.getY() + (o >> 8 & 255) - 128, centre.getZ() + (o & 255) - 128);
                     if (!level.isOutsideBuildHeight(p))
                         block(p, radius - RADIUS);
                 }
-                if (index >= shell.size()) {
+                if (!late && index >= shell.size()) {
                     radius++;
                     index = 0;
                 }
             }
-            entities(Math.min(radius, RADIUS));
+            if (ticks++ % ENTITY_EVERY == 0 || radius >= all.length)
+                entities(Math.min(radius, RADIUS));
             if (radius < all.length)
                 return false;
             SpaceRift.open(level, centre);
@@ -199,9 +221,10 @@ public final class AnnihilationBlast {
             return;
         if (BLASTS.isEmpty())
             return;
-        int budget = BUDGET / BLASTS.size();
-        for (Iterator<Blast> it = BLASTS.iterator(); it.hasNext(); )
-            if (it.next().step(budget))
+        long start = System.nanoTime(), share = SLICE_NANOS / BLASTS.size();
+        int i = 0;
+        for (Iterator<Blast> it = BLASTS.iterator(); it.hasNext(); i++)
+            if (it.next().step(start + share * (i + 1)))
                 it.remove();
     }
 }

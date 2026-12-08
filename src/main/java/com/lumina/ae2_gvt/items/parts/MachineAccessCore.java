@@ -1104,6 +1104,15 @@ public class MachineAccessCore implements IMachineAccess, InternalInventoryHost,
                     // cancelled or the calculation failed: counts as an unusable plan
                 }
                 boolean usable = plan != null && !plan.simulation();
+                if (usable && need > 0) {
+                    long amount = com.lumina.twinstar.algorithm.ae2.PlanWrapper.amountToKeep(plan, need);
+                    if (amount > plan.finalOutput().amount()) {
+                        // still the same calculation to the bookkeeping, only for more
+                        stockPlans.put(key, crafting.beginCraftingCalculation(level, () -> source, key, amount, CalculationStrategy.CRAFT_LESS));
+                        continue;
+                    }
+                    usable = amount > 0;
+                }
                 if (stockCrafting.planFinished(key, usable, need > 0, now)) {
                     var result = crafting.submitJob(plan, this, null, false, source);
                     boolean ok = result.successful() && result.link() != null;
