@@ -68,6 +68,8 @@ public class GravityFactoryScreen extends AEBaseScreen<GravityFactoryMenu> {
     public GravityFactoryScreen(GravityFactoryMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
         // AE2's upgrade panel on the right, as on AE2's own machines
+        if (menu.getToolbox().isPresent())
+            widgets.add("toolbox", new appeng.client.gui.widgets.ToolboxPanel(style, menu.getToolbox().getName()));
         widgets.add("upgrades", new UpgradesPanel(menu.getSlots(SlotSemantics.UPGRADE),
                 () -> Upgrades.getTooltipLinesForMachine(Blocks.GRAVITY_FACTORY.get())));
     }

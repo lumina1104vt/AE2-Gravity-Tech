@@ -28,7 +28,36 @@ import net.minecraft.world.phys.Vec3;
 public class FusionPlasmaRenderer implements BlockEntityRenderer<FusionControllerBlockEntity> {
     public static final float RADIUS = 1.5f;
     static final float CORONA = 1.6f;          // corona shell radius / star radius
-    private static final int LATS = 32, LONS = 48;
+    private static final int LATS = 24, LONS = 32;
+    /** The unit sphere's points, worked out once: the same ones are drawn three times a frame. Index i * (LONS + 1) + j. */
+    private static final float[] SX = new float[(LATS + 1) * (LONS + 1)], SY = new float[SX.length], SZ = new float[SX.length];
+    /** The shell's angle from the hit point for each of those points, kept while the hit point stays. */
+    private static final float[] ANGLE = new float[SX.length];
+    private static float hitX = Float.NaN, hitY, hitZ;
+    private static final int[] QI = {0, 0, 1, 1}, QJ = {0, 1, 1, 0};
+
+    static {
+        for (int i = 0; i <= LATS; i++)
+            for (int j = 0; j <= LONS; j++) {
+                double theta = Math.PI * i / LATS, phi = 2 * Math.PI * j / LONS;
+                int t = i * (LONS + 1) + j;
+                SX[t] = (float) (Math.sin(theta) * Math.cos(phi));
+                SY[t] = (float) Math.cos(theta);
+                SZ[t] = (float) (Math.sin(theta) * Math.sin(phi));
+            }
+    }
+
+    private static float[] shellAngles(net.minecraft.world.phys.Vec3 dir) {
+        if (hitX != (float) dir.x || hitY != (float) dir.y || hitZ != (float) dir.z) {
+            hitX = (float) dir.x;
+            hitY = (float) dir.y;
+            hitZ = (float) dir.z;
+            for (int t = 0; t < ANGLE.length; t++)
+                ANGLE[t] = (float) Math.acos(Math.max(-1, Math.min(1, SX[t] * hitX + SY[t] * hitY + SZ[t] * hitZ)));
+        }
+        return ANGLE;
+    }
+
     /** Containment shell radius: inside the constrainers (their faces are 2.5 from the centre). */
     public static final float SHELL = 2.42f;
 
@@ -66,12 +95,13 @@ public class FusionPlasmaRenderer implements BlockEntityRenderer<FusionControlle
     /** The shell: UV0.y = angle from the hit point, alpha = the hit's age (0 = no hit). */
     private static void shell(PoseStack.Pose pose, VertexConsumer vc, int rgb, FusionActivity.Eruption e) {
         int age = e.hitAge() > 0 && e.hitAge() < 1 ? (int) Math.round(e.hitAge() * 254) + 1 : 0;
+        float[] angles = shellAngles(e.dir());
         for (int i = 0; i < LATS; i++) {
             for (int j = 0; j < LONS; j++) {
-                for (int[] k : new int[][] {{i, j}, {i, j + 1}, {i + 1, j + 1}, {i + 1, j}}) {
-                    double theta = Math.PI * k[0] / LATS, phi = 2 * Math.PI * k[1] / LONS;
-                    float x = (float) (Math.sin(theta) * Math.cos(phi)), y = (float) Math.cos(theta), z = (float) (Math.sin(theta) * Math.sin(phi));
-                    float angle = (float) Math.acos(Math.max(-1, Math.min(1, x * e.dir().x + y * e.dir().y + z * e.dir().z)));
+                for (int q = 0; q < 4; q++) {
+                    int t = (i + QI[q]) * (LONS + 1) + j + QJ[q];
+                    float x = SX[t], y = SY[t], z = SZ[t];
+                    float angle = angles[t];
                     vc.addVertex(pose, x * SHELL, y * SHELL, z * SHELL)
                             .setColor((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, age)
                             .setUv(2, angle)
@@ -108,8 +138,8 @@ public class FusionPlasmaRenderer implements BlockEntityRenderer<FusionControlle
     }
 
     private static void vertex(PoseStack.Pose pose, VertexConsumer vc, int i, int j, float r, int rgb, float layer, float scale) {
-        double theta = Math.PI * i / LATS, phi = 2 * Math.PI * j / LONS;
-        float x = (float) (Math.sin(theta) * Math.cos(phi)), y = (float) Math.cos(theta), z = (float) (Math.sin(theta) * Math.sin(phi));
+        int t = i * (LONS + 1) + j;
+        float x = SX[t], y = SY[t], z = SZ[t];
         vc.addVertex(pose, x * r, y * r, z * r)
                 .setColor((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 255)
                 .setUv(layer, scale)

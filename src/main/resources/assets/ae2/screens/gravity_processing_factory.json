@@ -1,7 +1,8 @@
 {
   "includes": [
     "common/common.json",
-    "common/player_inventory.json"
+    "common/player_inventory.json",
+    "common/toolbox.json"
   ],
   "background": {
     "texture": "ae2_gvt:textures/gui/gravity_processing_factory.png",

@@ -31,6 +31,8 @@ import java.util.TreeSet;
  * it keeps stocked in it (and the network's count of each). The two parts page apart.
  */
 public class MachineAccessMenu extends AEBaseMenu {
+    /** AE2's toolbox: the cards of a carried Network Tool, put into the machine from here. */
+    private final appeng.menu.ToolboxMenu toolbox;
     /** the optional machine of each listed machine, like AE2's slots in a row */
     public static final SlotSemantic MACHINE = SlotSemantics.register("AE2GVT_ACCESS_MACHINE", false);
     /** what the interface keeps in the selected machine, like an ME interface's config slots */
@@ -207,6 +209,7 @@ public class MachineAccessMenu extends AEBaseMenu {
             addSlot(slot, STOCK);
         }
         setupUpgrades(part.getUpgrades());          // the crafting card slot, in AE2's upgrade panel
+        toolbox = new appeng.menu.ToolboxMenu(this);
         createPlayerInventorySlots(playerInventory);
         updateSlots();
         registerClientAction(TOGGLE_BLOCKING, this::toggleBlocking);
@@ -586,9 +589,14 @@ public class MachineAccessMenu extends AEBaseMenu {
             t.setSubRange(next);
     }
 
+    public appeng.menu.ToolboxMenu getToolbox() {
+        return toolbox;
+    }
+
     @Override
     public void broadcastChanges() {
         if (isServerSide()) {
+            toolbox.tick();
             machineCount = part.machineCount();
             if (machineCount != lastMachineCount) {       // the list changed under the screen (the linker): places moved, the marks are stale
                 if (lastMachineCount >= 0) {

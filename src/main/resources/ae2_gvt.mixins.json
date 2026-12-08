@@ -12,6 +12,7 @@
     "BlockStateBaseMixin",
     "PlayerPhaseMixin",
     "EcoMountMixin",
+    "PatternEncodingTermMenuMixin",
     "EcoStatusScreenMixin"
   ],
   "client": [

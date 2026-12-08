@@ -79,6 +79,8 @@ public class MachineAccessScreen extends AEBaseScreen<MachineAccessMenu> impleme
 
     public MachineAccessScreen(MachineAccessMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        if (menu.getToolbox().isPresent())
+            widgets.add("toolbox", new appeng.client.gui.widgets.ToolboxPanel(style, menu.getToolbox().getName()));
         for (int i = 0; i < gears.length; i++)
             gears[i] = new GearButton(i);
         addToLeftToolbar(modeButton);

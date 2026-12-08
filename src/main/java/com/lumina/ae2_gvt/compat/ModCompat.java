@@ -12,6 +12,10 @@ public final class ModCompat {
     }
 
     public static void register() {
+        if (ModList.get().isLoaded("extendedae"))
+            ExtendedAeInfinityAdapter.register();
+        if (ModList.get().isLoaded("gtceu"))
+            GregTechHostLocator.register();
         if (ModList.get().isLoaded("neoecoae"))
             StorageAdapters.register(new EcoStorageAdapter());
     }

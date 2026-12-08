@@ -10,7 +10,9 @@ import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.slot.AppEngSlot;
 import appeng.menu.slot.RestrictedInputSlot;
+import com.lumina.ae2_gvt.hub.PatternMigration;
 import com.lumina.ae2_gvt.hub.TwinStarHubBlockEntity;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
@@ -28,6 +30,7 @@ public class HubControllerMenu extends AEBaseMenu {
     public static final SlotSemantic WHITE_HOLE_UNITS = SlotSemantics.register("AE2GVT_HUB_WHITE_HOLE_UNITS", false);
     public static final int COLUMNS = 9, VISIBLE_ROWS = 4, WINDOW = COLUMNS * VISIBLE_ROWS;
     private static final String SCROLL = "scroll";
+    private static final String MIGRATE = "migrate";
 
     private final TwinStarHubBlockEntity hub;
     private final PatternWindow window;
@@ -62,6 +65,7 @@ public class HubControllerMenu extends AEBaseMenu {
         }
         createPlayerInventorySlots(playerInventory);
         registerClientAction(SCROLL, Integer.class, this::setScrollRow);
+        registerClientAction(MIGRATE, this::migratePatterns);
     }
 
     public List<Slot> getPatternSlots() {
@@ -85,6 +89,17 @@ public class HubControllerMenu extends AEBaseMenu {
             from.set(rest);
         }
         return ItemStack.EMPTY;
+    }
+
+    /** Brings the network's crafting patterns here. Only on a running hub: otherwise nothing could craft them afterwards. */
+    public void migratePatterns() {
+        if (isClientSide()) {
+            sendClientAction(MIGRATE);
+            return;
+        }
+        Component result = !hub.isHostActive() ? Component.translatable("gui.ae2_gvt.twin_star_hub.migrate.inactive")
+                : Component.translatable("gui.ae2_gvt.twin_star_hub.migrate.done", PatternMigration.moveCraftingPatterns(hub));
+        getPlayer().sendSystemMessage(result);
     }
 
     /** Moves the window; the server then sends the slots whose contents changed. */

@@ -14,6 +14,8 @@ import net.minecraft.world.inventory.MenuType;
 
 /** The fusion controller's GUI: its slots; temperature, status and energy to show; the energy-input cap to set. */
 public class FusionControllerMenu extends AEBaseMenu implements IProgressProvider {
+    /** AE2's toolbox: the cards of a carried Network Tool, put into the machine from here. */
+    private final appeng.menu.ToolboxMenu toolbox;
     private static final SlotSemantic[] MARK_ROWS = rows("FUSION_MARK_ROW_"), INPUT_ROWS = rows("FUSION_INPUT_ROW_"),
             OUTPUT_ROWS = rows("FUSION_OUTPUT_ROW_");
 
@@ -58,6 +60,10 @@ public class FusionControllerMenu extends AEBaseMenu implements IProgressProvide
         for (int i = 0; i < outputs.size(); i++) {
             addSlot(new OutputSlot(outputs, i, null), OUTPUT_ROWS[i / 5]);
         }
+        setupUpgrades(controller.getUpgrades());
+        // the chaos matter is the last card of the cards' column: AE2 lays every upgrade slot out there, and draws its place too
+        addSlot(new AppEngSlot(controller.getCatalyst(), 0), SlotSemantics.UPGRADE);
+        toolbox = new appeng.menu.ToolboxMenu(this);
         createPlayerInventorySlots(playerInventory);
     }
 
@@ -105,9 +111,14 @@ public class FusionControllerMenu extends AEBaseMenu implements IProgressProvide
         }
     }
 
+    public appeng.menu.ToolboxMenu getToolbox() {
+        return toolbox;
+    }
+
     @Override
     public void broadcastChanges() {
         if (isServerSide()) {
+            toolbox.tick();
             temperature = Math.round(controller.temperature());
             equilibrium = Math.round(controller.equilibrium());
             need = controller.need();

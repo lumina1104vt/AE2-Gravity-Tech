@@ -51,7 +51,7 @@ public record FactoryBorrowRecipe(ResourceLocation from, List<String> items, Lis
      * @param alternatives each field of {@code items} / {@code keep} is one ingredient (a list in it is a
      *                     choice), not a list of materials
      * @param extraFluids  fluids the other machine takes without them being written as materials
-     * @param network      what is taken from the ME network besides gravitons (lightning, …)
+     * @param network      what is used up besides gravitons (lightning, data streams): taken from what the machine holds, not from the network
      */
     public record Rest(Map<String, String> when, List<String> has, List<String> unless, List<String> keep, List<ResourceLocation> needs,
                        boolean alternatives, List<ExtraFluid> extraFluids, List<NetworkCost> network) {

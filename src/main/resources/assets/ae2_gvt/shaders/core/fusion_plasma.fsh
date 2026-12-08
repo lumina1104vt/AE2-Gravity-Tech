@@ -25,21 +25,27 @@ in vec3 viewNormal;
 
 out vec4 fragColor;
 
+// no sin in the hash: it is called for every cell of every pixel of the star
 vec3 hash33(vec3 p) {
-    p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
-    return fract(sin(p) * 43758.5453);
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
 }
 
 // F2 - F1 of 3D cellular noise: 0 on the lanes between cells, larger in the cells; the feature
-// points wobble with time so the cells boil
-float lanes(vec3 p, float t) {
+// points wobble with time so the cells boil. The 27 cells round the point (the big granules, they
+// show), or only the 8 nearest it (the fine ones, a third of the picture: it costs a third)
+float lanes(vec3 p, float t, bool few) {
     vec3 i = floor(p);
     vec3 f = fract(p);
+    vec3 side = step(0.5, f) * 2.0 - 1.0;
     float f1 = 8.0, f2 = 8.0;
-    for (int z = -1; z <= 1; z++) {
-        for (int y = -1; y <= 1; y++) {
-            for (int x = -1; x <= 1; x++) {
-                vec3 c = vec3(x, y, z);
+    int lo = few ? 0 : -1;
+    int hi = few ? 1 : 1;
+    for (int z = lo; z <= hi; z++) {
+        for (int y = lo; y <= hi; y++) {
+            for (int x = lo; x <= hi; x++) {
+                vec3 c = few ? vec3(x, y, z) * side : vec3(x, y, z);
                 vec3 h = hash33(i + c);
                 vec3 o = 0.5 + 0.38 * sin(t * (0.6 + h * 0.8) + 6.2831 * h);
                 float d = length(c + o - f);
@@ -71,8 +77,8 @@ void main() {
 
     if (layer < 0.5) {
         vec3 d = normalize(dir);
-        float g1 = 1.0 - exp(-lanes(d * 9.0, t * 0.5) * 6.0);
-        float g2 = 1.0 - exp(-lanes(d * 23.0 + 3.1, t * 0.8) * 6.0);
+        float g1 = 1.0 - exp(-lanes(d * 9.0, t * 0.5, true) * 6.0);
+        float g2 = 1.0 - exp(-lanes(d * 23.0 + 3.1, t * 0.8, true) * 6.0);
         float g = 0.7 * g1 + 0.3 * g2;
         float limb = 0.55 + 0.45 * sqrt(ndv);
         fragColor = vec4(ramp(c, limb * (0.62 + 0.42 * g)), 1.0);

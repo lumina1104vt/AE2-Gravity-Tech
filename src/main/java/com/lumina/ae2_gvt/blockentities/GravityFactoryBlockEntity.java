@@ -65,8 +65,8 @@ import org.jetbrains.annotations.Nullable;
  * items, that many buckets of a fluid. A recipe is found when the inputs change; it runs while its results fit and
  * there is energy for the next tick (energy / time each tick), and stops (keeping its progress) when
  * there isn't. A recipe's gravitons / anti-gravitons are taken from the ME network (cabled from any
- * side) when it finishes, with whatever else the recipe takes from the network (lightning of AE2 Lightning
- * Tech, …); it waits on its last tick until the network has them. Pipes and hoppers put items into the inputs and take them from the outputs, from any
+ * side) when it finishes; what else the recipe takes (lightning of AE2 Lightning Tech, data streams) is used up from the
+ * inputs and never pulled from the network. It waits on its last tick until all are there. Pipes and hoppers put items into the inputs and take them from the outputs, from any
  * side; FE comes in from any side.
  * <p>
  * Parallel: each chaos matter in the catalyst slot doubles the copies of the recipe that run at once, as far as
@@ -402,28 +402,48 @@ public class GravityFactoryBlockEntity extends AENetworkedBlockEntity implements
     }
 
     /**
-     * Takes (or, simulated, checks for) what that many runs cost the network: gravitons, anti-gravitons and
-     * the recipe's other network costs; true if all are there.
+     * Takes (or, simulated, checks for) what that many runs cost besides the materials. Gravitons and anti-gravitons come
+     * from the ME network (they are made there and are nowhere else); the recipe's other costs (lightning, data streams)
+     * are only what the machine holds itself, in its inputs: nothing of them is pulled from the network.
      */
     private boolean payNetwork(GravityProcessingRecipe r, long runs, Actionable mode) {
-        List<GenericStack> costs = new ArrayList<>(r.networkCosts());
+        for (GenericStack cost : r.networkCosts())
+            if (held(cost.what()) < cost.amount() * runs)
+                return false;
+        List<GenericStack> costs = new ArrayList<>();
         if (r.gravitons() > 0)
             costs.add(new GenericStack(GravitonKey.GRAVITON, r.gravitons()));
         if (r.antigravitons() > 0)
             costs.add(new GenericStack(GravitonKey.ANTIGRAVITON, r.antigravitons()));
-        if (costs.isEmpty())
-            return true;
-        var grid = getMainNode().getGrid();
-        if (grid == null || !getMainNode().isActive())
-            return false;
-        var storage = grid.getStorageService().getInventory();
-        var source = IActionSource.ofMachine(this);
-        for (GenericStack cost : costs) {
-            long amount = cost.amount() * runs;
-            if (storage.extract(cost.what(), amount, mode, source) < amount && mode == Actionable.SIMULATE)
+        if (!costs.isEmpty()) {
+            var grid = getMainNode().getGrid();
+            if (grid == null || !getMainNode().isActive())
                 return false;
+            var storage = grid.getStorageService().getInventory();
+            var source = IActionSource.ofMachine(this);
+            for (GenericStack cost : costs) {
+                long amount = cost.amount() * runs;
+                if (storage.extract(cost.what(), amount, mode, source) < amount && mode == Actionable.SIMULATE)
+                    return false;
+            }
         }
+        if (mode == Actionable.MODULATE)
+            for (GenericStack cost : r.networkCosts()) {
+                long left = cost.amount() * runs;
+                for (int i = 0; i < inputs.size() && left > 0; i++)
+                    if (cost.what().equals(inputs.getKey(i)))
+                        left -= inputs.extract(i, cost.what(), left, Actionable.MODULATE);
+            }
         return true;
+    }
+
+    /** How much of a key the machine's inputs hold. */
+    private long held(AEKey key) {
+        long n = 0;
+        for (int i = 0; i < inputs.size(); i++)
+            if (key.equals(inputs.getKey(i)))
+                n += inputs.getAmount(i);
+        return n;
     }
 
     private @Nullable RecipeHolder<GravityProcessingRecipe> find(Level level) {

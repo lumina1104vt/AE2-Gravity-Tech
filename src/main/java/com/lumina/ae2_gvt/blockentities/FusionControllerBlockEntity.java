@@ -14,6 +14,14 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import appeng.api.config.Actionable;
+import appeng.api.inventories.InternalInventory;
+import appeng.api.upgrades.IUpgradeInventory;
+import appeng.api.upgrades.IUpgradeableObject;
+import appeng.api.upgrades.UpgradeInventories;
+import appeng.core.definitions.AEItems;
+import appeng.util.inv.InternalInventoryHost;
+import appeng.util.inv.filter.IAEItemFilter;
+import com.lumina.ae2_gvt.items.Items;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.config.PowerUnit;
 import appeng.api.networking.GridHelper;
@@ -79,7 +87,20 @@ import org.jetbrains.annotations.Nullable;
  * controller asks whether it stands. {@link #chamber} is its low corner while formed (synced, so the
  * client draws the plasma at its centre).
  */
-public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
+public class FusionControllerBlockEntity extends AENetworkedBlockEntity implements InternalInventoryHost, IUpgradeableObject {
+    /** Acceleration cards: each one more step of the reaction a tick. */
+    public static final int MAX_SPEED_CARDS = 4;
+    /** Chaos matter in the catalyst slot (the last of the cards' column): one reaction at once for each, up to 4. */
+    public static final int MAX_CHAOS_MATTER = 4;
+    private final AppEngInternalInventory catalyst = new AppEngInternalInventory(this, 1, MAX_CHAOS_MATTER, new IAEItemFilter() {
+        @Override
+        public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
+            return stack.is(Items.CHAOS_MATTER.get());
+        }
+    });
+    private final IUpgradeInventory upgrades = UpgradeInventories.forMachine(Blocks.FUSION_CONTROLLER.get(), MAX_SPEED_CARDS, this::saveChanges);
+    /** Reactions in the run going on (set when it starts). */
+    private long runs = 1;
     /** A cold, unpowered chamber. */
     public static final double AMBIENT = 1500;
     /** Equilibrium Kelvin per FE/t of input. */
@@ -287,15 +308,20 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
         FusionRecipe r = reaction.value();
         if (temperature < r.temperature())
             return;
-        giving = (long) (burning * r.power());
+        if (progress == 0)
+            runs = Math.max(1, runsNow(r));
+        giving = (long) (burning * r.power() * runs);
+        // one step a tick, one more for each acceleration card
         if (progress < r.time() - 1) {
-            progress++;
+            progress = Math.min(r.time() - 1, progress + 1 + upgrades.getInstalledUpgrades(AEItems.SPEED_CARD));
             return;
         }
-        if (!resultsFit(r))
+        long n = Math.min(runs, runsNow(r));
+        if (n <= 0)
             return;
-        long[] taken = r.take(new FusionRecipe.Input(inputs));
+        long[] taken = r.take(new FusionRecipe.Input(inputs), n);
         progress = 0;
+        runs = 1;
         recheck = true;
         if (taken == null)
             return;
@@ -303,9 +329,27 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
             if (taken[i] > 0)
                 inputs.extract(i, inputs.getKey(i), taken[i], Actionable.MODULATE);
         for (ItemStack out : r.results()) {
-            add(outputs, out);
-            justMade.addLast(new Made(level.getGameTime(), AEItemKey.of(out), out.getCount()));
+            add(outputs, out, n);
+            justMade.addLast(new Made(level.getGameTime(), AEItemKey.of(out), out.getCount() * n));
         }
+    }
+
+    /** The most reactions the chaos matter allows at once. */
+    public long parallel() {
+        return Math.max(1, Math.min(MAX_CHAOS_MATTER, catalyst.getStackInSlot(0).getCount()));
+    }
+
+    /**
+     * How many reactions can go together now: as many as the chaos matter allows, the inputs cover, the outputs take, and the
+     * plasma is hot enough for. The temperature a reaction needs counts for each one: n of them need n times the heat above
+     * the cold chamber, which is n times the energy burnt, so the cap sets how many run.
+     */
+    private long runsNow(FusionRecipe r) {
+        FusionRecipe.Input input = new FusionRecipe.Input(inputs);
+        for (long n = parallel(); n >= 1; n /= 2)
+            if ((n == 1 || temperature >= AMBIENT + (r.temperature() - AMBIENT) * n) && r.take(input, n) != null && resultsFit(r, n))
+                return n;
+        return 0;
     }
 
     /** The energy a reaction gives goes to the network; what it can't hold is lost. */
@@ -387,21 +431,51 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
         }
     }
 
-    private boolean resultsFit(FusionRecipe r) {
+    private boolean resultsFit(FusionRecipe r, long runs) {
         ConfigInventory test = ConfigInventory.storage(outputs.size()).allowOverstacking(true).build();
         for (AEKeyType type : AEKeyTypes.getAll())
             test.setCapacity(type, outputs.getCapacity(type));
         for (int i = 0; i < outputs.size(); i++)
             test.setStack(i, outputs.getStack(i));
         for (ItemStack out : r.results())
-            if (!add(test, out))
+            if (!add(test, out, runs))
                 return false;
         return true;
     }
 
     /** A result into the slots; false when it doesn't all fit. */
     private boolean add(ConfigInventory slots, ItemStack result) {
-        return slots.insert(AEItemKey.of(result), result.getCount(), Actionable.MODULATE, source) == result.getCount();
+        return add(slots, result, 1);
+    }
+
+    private boolean add(ConfigInventory slots, ItemStack result, long runs) {
+        long amount = result.getCount() * runs;
+        return slots.insert(AEItemKey.of(result), amount, Actionable.MODULATE, source) == amount;
+    }
+
+    public InternalInventory getCatalyst() {
+        return catalyst;
+    }
+
+    @Override
+    public IUpgradeInventory getUpgrades() {
+        return upgrades;
+    }
+
+    @Override
+    public void saveChangedInventory(AppEngInternalInventory inv) {
+        saveChanges();
+    }
+
+    @Override
+    public void onChangeInventory(AppEngInternalInventory inv, int slot) {
+        recheck = true;
+        saveChanges();
+    }
+
+    @Override
+    public boolean isClientSide() {
+        return level != null && level.isClientSide();
     }
 
     private void checkChamber(ServerLevel level, BlockPos pos, BlockState state) {
@@ -522,6 +596,12 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
     public void dropContents() {
         if (level == null)
             return;
+        for (InternalInventory inv : new InternalInventory[] {catalyst, upgrades}) {
+            for (ItemStack stack : inv)
+                if (!stack.isEmpty())
+                    drop(stack);
+            inv.clear();
+        }
         for (int i = 0; i < outputs.size(); i++)
             if (outputs.getKey(i) instanceof AEItemKey item)
                 drop(item.toStack((int) Math.min(outputs.getAmount(i), Integer.MAX_VALUE)));
@@ -537,10 +617,6 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
                     stack.split(stack.getMaxStackSize()));
     }
 
-    @Override
-    public boolean isClientSide() {
-        return level != null && level.isClientSide();
-    }
 
     @Override
     public void onLoad() {
@@ -685,6 +761,9 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
         marks.writeToChildTag(tag, "marks", registries);
         outputs.writeToChildTag(tag, "output_stacks", registries);
         tag.putInt("progress", progress);
+        tag.putLong("runs", runs);
+        catalyst.writeToNBT(tag, "catalyst", registries);
+        upgrades.writeToNBT(tag, "upgrades", registries);
     }
 
     @Override
@@ -707,6 +786,9 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity {
                     add(outputs, stack);
         }
         progress = tag.getInt("progress");
+        runs = Math.max(1, tag.getLong("runs"));
+        catalyst.readFromNBT(tag, "catalyst", registries);
+        upgrades.readFromNBT(tag, "upgrades", registries);
         recheck = true;
     }
 

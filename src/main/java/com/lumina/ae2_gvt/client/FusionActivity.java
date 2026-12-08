@@ -36,7 +36,7 @@ public final class FusionActivity {
 
     private static final float R = FusionPlasmaRenderer.RADIUS, SHELL = FusionPlasmaRenderer.SHELL;
     private static final double PHI0 = 0.35;
-    private static final int POINTS = 44, THREAD_POINTS = 16, GHOSTS = 3;
+    private static final int POINTS = 24, THREAD_POINTS = 12, GHOSTS = 1;
     private static final int BLOBS = 140;
     /** Units of the 2D mock (pixels, star radius 62) -> blocks. */
     private static final double PX = R / 62.0;

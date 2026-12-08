@@ -54,13 +54,18 @@ public record FusionRecipe(List<SizedIngredient> ingredients, List<GenericStack>
 
     /** How much each slot gives, or null when the inputs don't cover the reaction. */
     public long[] take(Input input) {
+        return take(input, 1);
+    }
+
+    /** The same for {@code runs} reactions at once. */
+    public long[] take(Input input, long runs) {
         ConfigInventory slots = input.slots();
         long[] left = new long[slots.size()];
         for (int i = 0; i < left.length; i++)
             left[i] = slots.getAmount(i);
         long[] taken = new long[slots.size()];
         for (SizedIngredient ingredient : ingredients) {
-            long need = ingredient.count();
+            long need = ingredient.count() * runs;
             for (int i = 0; i < left.length && need > 0; i++)
                 if (ingredient.ingredient().test(input.getItem(i)))
                     need -= takeFrom(i, need, left, taken);
@@ -68,7 +73,7 @@ public record FusionRecipe(List<SizedIngredient> ingredients, List<GenericStack>
                 return null;
         }
         for (GenericStack key : keys) {
-            long need = key.amount();
+            long need = key.amount() * runs;
             for (int i = 0; i < left.length && need > 0; i++)
                 if (key.what().equals(slots.getKey(i)))
                     need -= takeFrom(i, need, left, taken);
