@@ -177,6 +177,13 @@ dependencies {
 //    compileOnly "maven.modrinth:extendedae-plus:${extendedae_plus_version}"
 //    localRuntime "maven.modrinth:extendedae-plus:${extendedae_plus_version}"
 
+    // AE2 JEI Integration: AE2's own recipe pages in JEI, and the converters for chemicals
+    localRuntime "curse.maven:ae2-jei-integration-1074338:${ae2jeiintegration_file}"
+
+    // Mekanism (+ Applied Mekanistics for its chemicals on the ME network): only to try its machines
+    localRuntime "maven.modrinth:mekanism:${mekanism_version}"
+    localRuntime "maven.modrinth:applied-mekanistics:${appliedmekanistics_version}"
+
     // dev client only: building helpers (megastructures get big)
     localRuntime "maven.modrinth:construction-wand-kots:${construction_wand_version}"
     localRuntime "curse.maven:building-gadgets-298187:${building_gadgets_file}"
