@@ -1,8 +1,6 @@
 package com.lumina.ae2_gvt.blockentities;
 
-import java.util.ArrayDeque;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,8 +18,6 @@ import appeng.api.upgrades.IUpgradeableObject;
 import appeng.api.upgrades.UpgradeInventories;
 import appeng.core.definitions.AEItems;
 import appeng.util.inv.InternalInventoryHost;
-import appeng.util.inv.filter.IAEItemFilter;
-import com.lumina.ae2_gvt.items.Items;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.config.PowerUnit;
 import appeng.api.networking.GridHelper;
@@ -90,14 +86,6 @@ import org.jetbrains.annotations.Nullable;
 public class FusionControllerBlockEntity extends AENetworkedBlockEntity implements InternalInventoryHost, IUpgradeableObject {
     /** Acceleration cards: each one more step of the reaction a tick. */
     public static final int MAX_SPEED_CARDS = 4;
-    /** Chaos matter in the catalyst slot (the last of the cards' column): one reaction at once for each, up to 4. */
-    public static final int MAX_CHAOS_MATTER = 4;
-    private final AppEngInternalInventory catalyst = new AppEngInternalInventory(this, 1, MAX_CHAOS_MATTER, new IAEItemFilter() {
-        @Override
-        public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
-            return stack.is(Items.CHAOS_MATTER.get());
-        }
-    });
     private final IUpgradeInventory upgrades = UpgradeInventories.forMachine(Blocks.FUSION_CONTROLLER.get(), MAX_SPEED_CARDS, this::saveChanges);
     /** Reactions in the run going on (set when it starts). */
     private long runs = 1;
@@ -119,8 +107,8 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
     /** Fraction of the gap to the equilibrium closed per tick (heating / cooling rate). */
     private static final double RATE = 0.01;
 
-    /** Products wait this long in the outputs for the hub, whose job needs to see them, before going to the network. */
-    private static final int HUB_TAKES_TICKS = 40;
+    /** More reactions than any inputs hold, and few enough that amounts times this stay within a long. */
+    private static final long MAX_RUNS = Long.MAX_VALUE >>> 24;
     /** What an output slot holds: items. */
     private static final long OUTPUT_SLOT_UNITS = 16_384;
     /** How often items move between the controller and the network, in ticks. */
@@ -201,8 +189,6 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
     private @Nullable RecipeHolder<FusionRecipe> reaction;
     private int progress;
     private boolean recheck = true;
-    /** Products of the last moments, which wait for the hub: the rest goes on, so a long run never backs up. */
-    private final Deque<Made> justMade = new ArrayDeque<>();
     /** Test only ({@code /gvt fusion free}): all the energy the cap lets it burn, for nothing; not saved. */
     private boolean free;
 
@@ -250,6 +236,9 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
                 return;
         }
         be.temperature += (goal - be.temperature) * RATE;
+        // the approach alone never arrives, and a target set to exactly what a reaction needs has to
+        if (Math.abs(goal - be.temperature) < 1)
+            be.temperature = goal;
     }
 
     /** What the energy ports can hold of what a reaction gave back: a second of it (at least a million), never above the config. */
@@ -310,7 +299,9 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
             return;
         if (progress == 0)
             runs = Math.max(1, runsNow(r));
-        giving = (long) (burning * r.power() * runs);
+        // N reactions give N*F*(P-1)+F: the energy burnt (F) comes back once, each reaction adds its gain on top.
+        // A recipe that gives nothing (P = 0) would go below zero here.
+        giving = Math.max(0, (long) (burning * (runs * (r.power() - 1.0) + 1)));
         // one step a tick, one more for each acceleration card
         if (progress < r.time() - 1) {
             progress = Math.min(r.time() - 1, progress + 1 + upgrades.getInstalledUpgrades(AEItems.SPEED_CARD));
@@ -329,27 +320,33 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
             if (taken[i] > 0)
                 inputs.extract(i, inputs.getKey(i), taken[i], Actionable.MODULATE);
         for (ItemStack out : r.results()) {
-            add(outputs, out, n);
-            justMade.addLast(new Made(level.getGameTime(), AEItemKey.of(out), out.getCount() * n));
+            AEItemKey key = AEItemKey.of(out);
+            long made = out.getCount() * n;
+            // straight to the network, where a hub job waiting for it takes it first; the rest waits in the outputs
+            long left = made - intoNetwork(key, made, Actionable.MODULATE);
+            if (left > 0)
+                outputs.insert(key, left, Actionable.MODULATE, source);
         }
     }
 
-    /** The most reactions the chaos matter allows at once. */
-    public long parallel() {
-        return Math.max(1, Math.min(MAX_CHAOS_MATTER, catalyst.getStackInSlot(0).getCount()));
-    }
-
-    /**
-     * How many reactions can go together now: as many as the chaos matter allows, the inputs cover, the outputs take, and the
-     * plasma is hot enough for. The temperature a reaction needs counts for each one: n of them need n times the heat above
-     * the cold chamber, which is n times the energy burnt, so the cap sets how many run.
-     */
+    /** How many reactions can go together now: as many as the inputs cover and the network and the outputs take. */
     private long runsNow(FusionRecipe r) {
         FusionRecipe.Input input = new FusionRecipe.Input(inputs);
-        for (long n = parallel(); n >= 1; n /= 2)
-            if ((n == 1 || temperature >= AMBIENT + (r.temperature() - AMBIENT) * n) && r.take(input, n) != null && resultsFit(r, n))
-                return n;
-        return 0;
+        long low = 0, high = MAX_RUNS;
+        while (low < high) {
+            long mid = low + (high - low + 1) / 2;
+            if (r.take(input, mid) != null && resultsFit(r, mid))
+                low = mid;
+            else
+                high = mid - 1;
+        }
+        return low;
+    }
+
+    private long intoNetwork(AEKey key, long amount, Actionable mode) {
+        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
+            return 0;
+        return getMainNode().getGrid().getStorageService().getInventory().insert(key, amount, mode, source);
     }
 
     /** The energy a reaction gives goes to the network; what it can't hold is lost. */
@@ -373,32 +370,15 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
             outFe += Math.min(left, Math.max(0, outCapacity() - outFe));
     }
 
-    private record Made(long at, AEKey key, long amount) {
-    }
-
-    /** What was made goes into the network, but for what the hub may still come for; what doesn't fit waits in the outputs. */
+    /** What the network had no room for goes in once it does. */
     private void deliver() {
-        long now = level.getGameTime();
-        while (!justMade.isEmpty() && now - justMade.peekFirst().at() >= HUB_TAKES_TICKS)
-            justMade.removeFirst();
-        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
-            return;
-        Map<AEKey, Long> keep = new HashMap<>();
-        for (Made made : justMade)
-            keep.merge(made.key(), made.amount(), Long::sum);
-        var storage = getMainNode().getGrid().getStorageService().getInventory();
         for (int i = 0; i < outputs.size(); i++) {
             AEKey key = outputs.getKey(i);
             if (key == null)
                 continue;
-            long kept = Math.min(keep.getOrDefault(key, 0L), outputs.getAmount(i));
-            keep.merge(key, -kept, Long::sum);
-            long give = outputs.getAmount(i) - kept;
-            if (give > 0) {
-                long inserted = storage.insert(key, give, Actionable.MODULATE, source);
-                if (inserted > 0)
-                    outputs.extract(i, key, inserted, Actionable.MODULATE);
-            }
+            long inserted = intoNetwork(key, outputs.getAmount(i), Actionable.MODULATE);
+            if (inserted > 0)
+                outputs.extract(i, key, inserted, Actionable.MODULATE);
         }
     }
 
@@ -437,24 +417,21 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
             test.setCapacity(type, outputs.getCapacity(type));
         for (int i = 0; i < outputs.size(); i++)
             test.setStack(i, outputs.getStack(i));
-        for (ItemStack out : r.results())
-            if (!add(test, out, runs))
+        for (ItemStack out : r.results()) {
+            AEItemKey key = AEItemKey.of(out);
+            long left = out.getCount() * runs;
+            // several results would each count the same free room of the network: only a single one relies on it
+            if (r.results().size() == 1)
+                left -= intoNetwork(key, left, Actionable.SIMULATE);
+            if (left > 0 && test.insert(key, left, Actionable.MODULATE, source) != left)
                 return false;
+        }
         return true;
     }
 
     /** A result into the slots; false when it doesn't all fit. */
     private boolean add(ConfigInventory slots, ItemStack result) {
-        return add(slots, result, 1);
-    }
-
-    private boolean add(ConfigInventory slots, ItemStack result, long runs) {
-        long amount = result.getCount() * runs;
-        return slots.insert(AEItemKey.of(result), amount, Actionable.MODULATE, source) == amount;
-    }
-
-    public InternalInventory getCatalyst() {
-        return catalyst;
+        return slots.insert(AEItemKey.of(result), result.getCount(), Actionable.MODULATE, source) == result.getCount();
     }
 
     @Override
@@ -596,7 +573,7 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
     public void dropContents() {
         if (level == null)
             return;
-        for (InternalInventory inv : new InternalInventory[] {catalyst, upgrades}) {
+        for (InternalInventory inv : new InternalInventory[] {upgrades}) {
             for (ItemStack stack : inv)
                 if (!stack.isEmpty())
                     drop(stack);
@@ -762,7 +739,6 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
         outputs.writeToChildTag(tag, "output_stacks", registries);
         tag.putInt("progress", progress);
         tag.putLong("runs", runs);
-        catalyst.writeToNBT(tag, "catalyst", registries);
         upgrades.writeToNBT(tag, "upgrades", registries);
     }
 
@@ -787,7 +763,14 @@ public class FusionControllerBlockEntity extends AENetworkedBlockEntity implemen
         }
         progress = tag.getInt("progress");
         runs = Math.max(1, tag.getLong("runs"));
-        catalyst.readFromNBT(tag, "catalyst", registries);
+        // controllers saved with chaos matter in a catalyst slot: it goes back with the outputs
+        if (tag.contains("catalyst")) {
+            AppEngInternalInventory old = new AppEngInternalInventory(1);
+            old.readFromNBT(tag, "catalyst", registries);
+            for (ItemStack stack : old)
+                if (!stack.isEmpty())
+                    add(outputs, stack);
+        }
         upgrades.readFromNBT(tag, "upgrades", registries);
         recheck = true;
     }

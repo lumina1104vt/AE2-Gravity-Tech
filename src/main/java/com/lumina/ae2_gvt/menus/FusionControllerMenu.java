@@ -61,8 +61,6 @@ public class FusionControllerMenu extends AEBaseMenu implements IProgressProvide
             addSlot(new OutputSlot(outputs, i, null), OUTPUT_ROWS[i / 5]);
         }
         setupUpgrades(controller.getUpgrades());
-        // the chaos matter is the last card of the cards' column: AE2 lays every upgrade slot out there, and draws its place too
-        addSlot(new AppEngSlot(controller.getCatalyst(), 0), SlotSemantics.UPGRADE);
         toolbox = new appeng.menu.ToolboxMenu(this);
         createPlayerInventorySlots(playerInventory);
     }

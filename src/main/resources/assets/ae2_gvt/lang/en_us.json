@@ -16,7 +16,7 @@
   "item.ae2_gvt.anti_singularity": "Anti-singularity",
   "block.ae2_gvt.annihilation_tnt": "Annihilation TNT",
   "block.ae2_gvt.space_rift": "Space Rift",
-  "gui.ae2_gvt.fusion.cap": "Energy Cap",
+  "gui.ae2_gvt.fusion.cap": "Target Temperature",
   "gui.ae2_gvt.fusion.mark_amount": "Amount to Keep",
   "item.ae2_gvt.gravity_growth_seed": "Gravity Growth Seed",
   "item.ae2_gvt.pure_gravity_crystal": "Pure Gravity Crystal",

@@ -13,7 +13,7 @@
   "gui.ae2_gvt.fusion.jei.info": "%sK・%s 秒・能量 ×%s",
   "block.ae2_gvt.annihilation_tnt": "湮灭 TNT",
   "block.ae2_gvt.space_rift": "空间裂缝",
-  "gui.ae2_gvt.fusion.cap": "能量上限",
+  "gui.ae2_gvt.fusion.cap": "目标温度",
   "gui.ae2_gvt.fusion.mark_amount": "保持数量",
   "death.attack.ae2_gvt.annihilation": "%1$s 被湮灭了",
   "item.ae2_gvt.wireless_twin_star_pattern_terminal": "无线双星样板终端",
