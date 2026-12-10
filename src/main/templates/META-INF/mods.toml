@@ -34,6 +34,14 @@ ${mod_description}
     ordering="AFTER"
     side="BOTH"
 
+# AE2 Wireless Terminals: optional, loaded before this mod when it is there
+[[dependencies."${mod_id}"]]
+    modId="ae2wtlib"
+    mandatory=false
+    versionRange="*"
+    ordering="AFTER"
+    side="BOTH"
+
 [[dependencies."${mod_id}"]]
     modId="geckolib"
     mandatory=true

@@ -91,7 +91,12 @@ public final class ArmorNetwork {
         if (!point.isActive())
             return false;
         var where = point.getLocation();
-        if (where.getLevel() != player.level())
+        // AE Infinity Booster's cards in the access point: the dimension card reaches every dimension, the infinity card any distance
+        boolean sameLevel = where.getLevel() == player.level();
+        BoosterCards cards = BoosterCards.in(point);
+        if (cards.dimension() || (cards.infinity() && sameLevel))
+            return true;
+        if (!sameLevel)
             return false;
         double range = point.getRange();
         double dx = where.getPos().getX() + 0.5 - player.getX(), dy = where.getPos().getY() + 0.5 - player.getY(),

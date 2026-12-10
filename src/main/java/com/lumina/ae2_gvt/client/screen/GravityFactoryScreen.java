@@ -3,6 +3,8 @@ package com.lumina.ae2_gvt.client.screen;
 import java.util.List;
 
 import appeng.client.gui.AEBaseScreen;
+import appeng.client.gui.Icon;
+import appeng.client.gui.widgets.ToggleButton;
 import appeng.api.upgrades.Upgrades;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.UpgradesPanel;
@@ -65,13 +67,36 @@ public class GravityFactoryScreen extends AEBaseScreen<GravityFactoryMenu> {
         ARROW_MAX_R = max;
     }
 
+    private final ToggleButton eject;
+
     public GravityFactoryScreen(GravityFactoryMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        addToLeftToolbar(new appeng.client.gui.widgets.IconButton(btn -> menu.returnInputs()) {
+            @Override
+            protected Icon getIcon() {
+                return Icon.ARROW_LEFT;
+            }
+
+            @Override
+            public java.util.List<Component> getTooltipMessage() {
+                return java.util.List.of(Component.translatable("gui.ae2_gvt.return_inputs"),
+                        Component.translatable("gui.ae2_gvt.return_inputs.hint").withStyle(net.minecraft.ChatFormatting.GRAY));
+            }
+        });
+        eject = new ToggleButton(Icon.AUTO_EXPORT_ON, Icon.AUTO_EXPORT_OFF, Component.translatable("gui.ae2_gvt.factory.eject"),
+                Component.translatable("gui.ae2_gvt.factory.eject.hint"), menu::setEjecting);
+        addToLeftToolbar(eject);
         // AE2's upgrade panel on the right, as on AE2's own machines
         if (menu.getToolbox().isPresent())
             widgets.add("toolbox", new appeng.client.gui.widgets.ToolboxPanel(style, menu.getToolbox().getName()));
         widgets.add("upgrades", new UpgradesPanel(menu.getSlots(SlotSemantics.UPGRADE),
                 () -> Upgrades.getTooltipLinesForMachine(Blocks.GRAVITY_FACTORY.get())));
+    }
+
+    @Override
+    protected void updateBeforeRender() {
+        super.updateBeforeRender();
+        eject.setState(menu.ejecting);
     }
 
     @Override

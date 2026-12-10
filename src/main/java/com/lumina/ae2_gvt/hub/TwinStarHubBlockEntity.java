@@ -75,6 +75,11 @@ public class TwinStarHubBlockEntity extends TwinStarHostBlockEntity {
     }
 
     // ── engine host ──
+    @Override
+    protected boolean takesForeignWork() {
+        return true;
+    }
+
 
     @Override
     public boolean isHostActive() {

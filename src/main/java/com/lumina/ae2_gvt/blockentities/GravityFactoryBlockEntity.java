@@ -13,6 +13,8 @@ import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
@@ -54,9 +56,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.energy.IEnergyStorage;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.ItemHandlerHelper;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -111,6 +115,11 @@ public class GravityFactoryBlockEntity extends AENetworkBlockEntity implements I
     private final List<Order> orders = new ArrayList<>();
     /** look for a recipe again (the inputs or outputs changed) */
     private boolean recheck = true;
+    /** Pushes the outputs into the blocks around it (items and fluids). */
+    private boolean ejecting;
+    private static final int EJECT_EVERY_TICKS = 10;
+    /** Items one block takes from one slot in one pass; fluids go as far as the tank takes them. */
+    private static final int EJECT_ITEMS = 4096;
 
     public GravityFactoryBlockEntity(BlockPos pos, BlockState state) {
         super(BlockEntities.GRAVITY_FACTORY.get(), pos, state);
@@ -289,6 +298,8 @@ public class GravityFactoryBlockEntity extends AENetworkBlockEntity implements I
     }
 
     private void tick(Level level) {
+        if (ejecting && level.getGameTime() % EJECT_EVERY_TICKS == 0)
+            eject(level);
         if (recheck) {
             recheck = false;
             RecipeHolder<GravityProcessingRecipe> found = find(level);
@@ -305,6 +316,74 @@ public class GravityFactoryBlockEntity extends AENetworkBlockEntity implements I
         for (int i = 0; i < steps && recipe != null; i++)
             if (!step(level, recipe.value()))
                 break;
+    }
+
+    /** The return button: whatever the input slots hold goes back into the network, as far as it takes it. */
+    public void returnInputs() {
+        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
+            return;
+        var storage = getMainNode().getGrid().getStorageService().getInventory();
+        for (int i = 0; i < inputs.size(); i++) {
+            AEKey key = inputs.getKey(i);
+            if (key == null)
+                continue;
+            long back = storage.insert(key, inputs.getAmount(i), Actionable.MODULATE, IActionSource.ofMachine(this));
+            if (back > 0)
+                inputs.extract(i, key, back, Actionable.MODULATE);
+        }
+    }
+
+    public boolean isEjecting() {
+        return ejecting;
+    }
+
+    public void setEjecting(boolean on) {
+        if (ejecting != on) {
+            ejecting = on;
+            setChanged();
+        }
+    }
+
+    /** Pushes what the outputs hold into the items and tanks of the blocks next to it. */
+    private void eject(Level level) {
+        for (Direction side : Direction.values()) {
+            BlockPos at = worldPosition.relative(side);
+            var neighbour = level.getBlockEntity(at);
+            if (neighbour == null)
+                continue;
+            IItemHandler items = neighbour.getCapability(ForgeCapabilities.ITEM_HANDLER, side.getOpposite()).orElse(null);
+            IFluidHandler fluids = neighbour.getCapability(ForgeCapabilities.FLUID_HANDLER, side.getOpposite()).orElse(null);
+            if (items == null && fluids == null)
+                continue;
+            for (int slot = 0; slot < outputs.size(); slot++) {
+                AEKey key = outputs.getKey(slot);
+                if (key instanceof AEItemKey item && items != null)
+                    ejectItems(items, slot, item);
+                else if (key instanceof AEFluidKey fluid && fluids != null)
+                    ejectFluid(fluids, slot, fluid);
+            }
+        }
+    }
+
+    private void ejectItems(IItemHandler to, int slot, AEItemKey key) {
+        int max = key.toStack().getMaxStackSize();
+        long left = outputs.getAmount(slot);
+        for (int sent = 0; sent < EJECT_ITEMS && left > 0; ) {
+            int n = (int) Math.min(max, left);
+            ItemStack rest = ItemHandlerHelper.insertItemStacked(to, key.toStack(n), false);
+            int moved = n - rest.getCount();
+            if (moved <= 0)
+                return;
+            outputs.extract(slot, key, moved, Actionable.MODULATE);
+            left -= moved;
+            sent += moved;
+        }
+    }
+
+    private void ejectFluid(IFluidHandler to, int slot, AEFluidKey key) {
+        int filled = to.fill(key.toStack((int) Math.min(Integer.MAX_VALUE, outputs.getAmount(slot))), IFluidHandler.FluidAction.EXECUTE);
+        if (filled > 0)
+            outputs.extract(slot, key, filled, Actionable.MODULATE);
     }
 
     /** The most copies of a recipe the chaos matter allows at once. */
@@ -487,6 +566,7 @@ public class GravityFactoryBlockEntity extends AENetworkBlockEntity implements I
         catalyst.writeToNBT(output, "catalyst");
         upgrades.writeToNBT(output, "upgrades");
         output.putLong("energy", energy.stored);
+        output.putBoolean("eject", ejecting);
         output.putInt("progress", progress);
         output.putLong("runs", runs);
         ListTag queue = new ListTag();
@@ -510,6 +590,7 @@ public class GravityFactoryBlockEntity extends AENetworkBlockEntity implements I
         catalyst.readFromNBT(input, "catalyst");
         upgrades.readFromNBT(input, "upgrades");
         energy.stored = input.getLong("energy");
+        ejecting = input.getBoolean("eject");
         progress = input.getInt("progress");
         runs = Math.max(1, input.getLong("runs"));
         orders.clear();

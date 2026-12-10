@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.implementations.blockentities.ICraftingMachine;
+import appeng.api.implementations.blockentities.PatternContainerGroup;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.IUpgradeableObject;
@@ -26,6 +30,7 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.AEKeyTypes;
 import appeng.api.stacks.GenericStack;
@@ -41,6 +46,8 @@ import com.lumina.ae2_gvt.blocks.FusionController;
 import com.lumina.ae2_gvt.hub.HexagramHub;
 import com.lumina.ae2_gvt.hub.HubPortBlockEntity;
 import com.lumina.ae2_gvt.recipes.FusionRecipe;
+import com.lumina.ae2_gvt.recipes.FusionPatternMatch;
+import com.lumina.ae2_gvt.recipes.PatternMatch;
 import com.lumina.ae2_gvt.recipes.Recipes;
 import com.lumina.ae2_gvt.structure.FusionStructure;
 import com.lumina.lmb.api.Multiblocks;
@@ -51,6 +58,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
@@ -83,7 +93,7 @@ import org.jetbrains.annotations.Nullable;
  * controller asks whether it stands. {@link #chamber} is its low corner while formed (synced, so the
  * client draws the plasma at its centre).
  */
-public class FusionControllerBlockEntity extends AENetworkBlockEntity implements InternalInventoryHost, IUpgradeableObject {
+public class FusionControllerBlockEntity extends AENetworkBlockEntity implements InternalInventoryHost, IUpgradeableObject, ICraftingMachine {
     /** Acceleration cards: each one more step of the reaction a tick. */
     public static final int MAX_SPEED_CARDS = 4;
     private final IUpgradeInventory upgrades = UpgradeInventories.forMachine(Blocks.FUSION_CONTROLLER.get(), MAX_SPEED_CARDS, this::setChanged);
@@ -186,6 +196,8 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
         }
     };
     private @Nullable RecipeHolder<FusionRecipe> reaction;
+    /** What pattern providers ordered and is still to do, first come first. */
+    private final List<Order> orders = new ArrayList<>();
     private int progress;
     private boolean recheck = true;
     /** Test only ({@code /gvt fusion free}): all the energy the cap lets it burn, for nothing; not saved. */
@@ -272,6 +284,9 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
         } else {
             burning = Math.min(energyCap, storedFe);
             storedFe -= burning;
+            // then the FE the network holds in its storage (disks): the network's power is spent last, since the disks are of no use without it
+            if (burning < energyCap)
+                burning += Math.max(0, fromNetwork(com.lumina.ae2_gvt.storage.FeEnergy.key(), energyCap - burning));
             if (burning < energyCap && getMainNode().isActive() && getMainNode().getGrid() != null) {
                 double wanted = PowerUnits.FE.convertTo(PowerUnits.AE, energyCap - burning);
                 double got = getMainNode().getGrid().getEnergyService().extractAEPower(wanted, Actionable.MODULATE, PowerMultiplier.CONFIG);
@@ -280,11 +295,138 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
         }
     }
 
+    // ── pattern providers ──
+
+    @Override
+    public PatternContainerGroup getCraftingMachineInfo() {
+        return new PatternContainerGroup(AEItemKey.of(Blocks.FUSION_CONTROLLER.get()), Blocks.FUSION_CONTROLLER.get().getName(),
+                List.<Component>of());
+    }
+
+    /** Always: a provider told no here would put the items in as a pipe does. */
+    @Override
+    public boolean acceptsPlans() {
+        return true;
+    }
+
+    /**
+     * A pattern provider hands over the whole pattern, so the reaction is the one that makes what the pattern says, not a
+     * guess from the slots; it runs as often as ordered and the leftovers of another reaction are not touched.
+     */
+    @Override
+    public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputHolder, Direction ejectionDirection) {
+        if (level == null || level.isClientSide())
+            return false;
+        dropEmptyOrders(level);
+        Map<AEKey, Long> pushed = PatternMatch.sum(inputHolder);
+        RecipeHolder<FusionRecipe> match = null;
+        long ordered = 0;
+        for (var holder : FusionPatternMatch.candidates(level, List.of(pattern.getOutputs()))) {
+            ordered = FusionPatternMatch.runs(holder.value(), List.of(pattern.getOutputs()), pushed);
+            if (ordered > 0) {
+                match = holder;
+                break;
+            }
+        }
+        if (match == null || !fits(pushed))
+            return false;
+        Order order = order(match.id());
+        if (order == null)
+            orders.add(order = new Order(match.id()));
+        order.runs += ordered;
+        for (var entry : pushed.entrySet())
+            inputs.insert(entry.getKey(), entry.getValue(), Actionable.MODULATE, source);
+        recheck = true;
+        saveChanges();
+        return true;
+    }
+
+    /** All of it fits into the input slots together. */
+    private boolean fits(Map<AEKey, Long> pushed) {
+        int empty = 0;      // the next empty slot not yet given away
+        for (var entry : pushed.entrySet()) {
+            AEKey key = entry.getKey();
+            long left = entry.getValue(), room = inputs.getMaxAmount(key);
+            for (int i = 0; i < inputs.size() && left > 0; i++)
+                if (key.equals(inputs.getKey(i)))
+                    left -= Math.max(0, room - inputs.getAmount(i));
+            for (; left > 0 && empty < inputs.size(); empty++)
+                if (inputs.getKey(empty) == null)
+                    left -= room;
+            if (left > 0)
+                return false;
+        }
+        return true;
+    }
+
+    private @Nullable Order order(ResourceLocation id) {
+        for (Order order : orders)
+            if (order.recipe.equals(id))
+                return order;
+        return null;
+    }
+
+    /** Ends the orders that can't go on: the recipe is gone, or its materials were taken out. */
+    private void dropEmptyOrders(Level level) {
+        for (Iterator<Order> all = orders.iterator(); all.hasNext(); ) {
+            Order order = all.next();
+            var holder = order.holder(level);
+            if (holder != null && holder.value().take(new FusionRecipe.Input(inputs), 1) != null)
+                continue;
+            all.remove();
+            saveChanges();
+        }
+    }
+
+    /** The ordered reaction to run: the one half done, else the first in the queue that can run now, else the first (it waits). */
+    private @Nullable RecipeHolder<FusionRecipe> nextOrdered(Level level) {
+        if (progress > 0 && reaction != null && order(reaction.id()) != null)
+            return reaction;
+        for (Order order : orders) {
+            var holder = order.holder(level);
+            if (holder != null && holder.value().take(new FusionRecipe.Input(inputs), 1) != null && resultsFit(holder.value(), 1))
+                return holder;
+        }
+        return orders.get(0).holder(level);
+    }
+
+    /** A recipe a pattern provider ordered, and the reactions of it still to do. */
+    private static final class Order {
+        final ResourceLocation recipe;
+        long runs;
+        private @Nullable RecipeHolder<FusionRecipe> holder;
+        private @Nullable net.minecraft.world.item.crafting.RecipeManager from;
+
+        Order(ResourceLocation recipe) {
+            this.recipe = recipe;
+        }
+
+        @Nullable
+        RecipeHolder<FusionRecipe> holder(Level level) {
+            if (from != level.getRecipeManager()) {
+                from = level.getRecipeManager();
+                holder = null;
+                for (var found : RecipeHolder.allOf(level.getRecipeManager().getAllRecipesFor(Recipes.FUSION.get())))
+                    if (found.id().equals(recipe))
+                        holder = found;
+            }
+            return holder;
+        }
+    }
+
     private void react(Level level) {
         if (recheck) {
             recheck = false;
+            dropEmptyOrders(level);
             FusionRecipe.Input input = new FusionRecipe.Input(inputs);
-            if (reaction == null || !reaction.value().matches(input, level)) {
+            if (!orders.isEmpty()) {
+                // ordered reactions only: what else the slots could make waits until the orders are done
+                RecipeHolder<FusionRecipe> next = nextOrdered(level);
+                if (next != reaction) {
+                    reaction = next;
+                    progress = 0;
+                }
+            } else if (reaction == null || !reaction.value().matches(input, level)) {
                 reaction = RecipeHolder.allOf(level.getRecipeManager().getAllRecipesFor(Recipes.FUSION.get())).stream()
                         .filter(r -> r.value().matches(input, level)).findFirst().orElse(null);
                 progress = 0;
@@ -326,12 +468,22 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
             if (left > 0)
                 outputs.insert(key, left, Actionable.MODULATE, source);
         }
+        Order order = order(reaction.id());
+        if (order != null) {
+            order.runs -= n;
+            if (order.runs <= 0) {
+                orders.remove(order);
+                reaction = null;
+            }
+        }
     }
 
     /** How many reactions can go together now: as many as the inputs cover and the network and the outputs take. */
     private long runsNow(FusionRecipe r) {
         FusionRecipe.Input input = new FusionRecipe.Input(inputs);
-        long low = 0, high = MAX_RUNS;
+        // an order is not run past what was ordered
+        Order order = order(reaction.id());
+        long low = 0, high = order == null ? MAX_RUNS : Math.min(MAX_RUNS, order.runs);
         while (low < high) {
             long mid = low + (high - low + 1) / 2;
             if (r.take(input, mid) != null && resultsFit(r, mid))
@@ -346,6 +498,12 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
         if (!getMainNode().isActive() || getMainNode().getGrid() == null)
             return 0;
         return getMainNode().getGrid().getStorageService().getInventory().insert(key, amount, mode, source);
+    }
+
+    private long fromNetwork(AEKey key, long amount) {
+        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
+            return 0;
+        return getMainNode().getGrid().getStorageService().getInventory().extract(key, amount, Actionable.MODULATE, source);
     }
 
     /** The energy a reaction gives goes to the network; what it can't hold is lost. */
@@ -364,9 +522,17 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
                 left -= Math.min(left, (long) PowerUnits.AE.convertTo(PowerUnits.FE, offered - refused));
             }
         }
-        // then the energy ports' buffer, for the cables that draw it (what it cannot hold is lost)
+        if (left <= 0)
+            return;
+        // with an energy port, its buffer first, for the cables that draw it; what it cannot hold (and all of it with no port) goes into the
+        // network's storage, as FE the network holds
+        if (!energyPorts.isEmpty()) {
+            long kept = Math.min(left, Math.max(0, outCapacity() - outFe));
+            outFe += kept;
+            left -= kept;
+        }
         if (left > 0)
-            outFe += Math.min(left, Math.max(0, outCapacity() - outFe));
+            intoNetwork(com.lumina.ae2_gvt.storage.FeEnergy.key(), left, Actionable.MODULATE);
     }
 
     /** What the network had no room for goes in once it does. */
@@ -649,6 +815,21 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
             marks.setStack(slot, new GenericStack(mark.what(), amount));
     }
 
+    /** The return button: whatever the input slots hold goes back into the network, as far as it takes it. */
+    public void returnInputs() {
+        if (!getMainNode().isActive() || getMainNode().getGrid() == null)
+            return;
+        var storage = getMainNode().getGrid().getStorageService().getInventory();
+        for (int i = 0; i < inputs.size(); i++) {
+            AEKey key = inputs.getKey(i);
+            if (key == null)
+                continue;
+            long back = storage.insert(key, inputs.getAmount(i), Actionable.MODULATE, IActionSource.ofMachine(this));
+            if (back > 0)
+                inputs.extract(i, key, back, Actionable.MODULATE);
+        }
+    }
+
     public ConfigInventory getInputs() {
         return inputs;
     }
@@ -730,6 +911,14 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
         outputs.writeToChildTag(tag, "output_stacks");
         tag.putInt("progress", progress);
         tag.putLong("runs", runs);
+        ListTag queue = new ListTag();
+        for (Order order : orders) {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("recipe", order.recipe.toString());
+            entry.putLong("runs", order.runs);
+            queue.add(entry);
+        }
+        tag.put("orders", queue);
         upgrades.writeToNBT(tag, "upgrades");
     }
 
@@ -754,6 +943,16 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
         }
         progress = tag.getInt("progress");
         runs = Math.max(1, tag.getLong("runs"));
+        orders.clear();
+        for (Tag entry : tag.getList("orders", Tag.TAG_COMPOUND)) {
+            CompoundTag one = (CompoundTag) entry;
+            ResourceLocation id = ResourceLocation.tryParse(one.getString("recipe"));
+            if (id != null && one.getLong("runs") > 0) {
+                Order order = new Order(id);
+                order.runs = one.getLong("runs");
+                orders.add(order);
+            }
+        }
         // controllers saved with chaos matter in a catalyst slot: it goes back with the outputs
         if (tag.contains("catalyst")) {
             AppEngInternalInventory old = new AppEngInternalInventory(1);
@@ -829,6 +1028,8 @@ public class FusionControllerBlockEntity extends AENetworkBlockEntity implements
             return net.minecraftforge.common.util.LazyOptional.of(this::getPipeHandler).cast();
         if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER)
             return net.minecraftforge.common.util.LazyOptional.of(this::getFluidHandler).cast();
+        if (cap == appeng.capabilities.Capabilities.CRAFTING_MACHINE)
+            return net.minecraftforge.common.util.LazyOptional.of(() -> (ICraftingMachine) this).cast();
         if (cap == appeng.capabilities.Capabilities.STORAGE || cap == appeng.capabilities.Capabilities.GENERIC_INTERNAL_INV)
             return net.minecraftforge.common.util.LazyOptional.of(this::getInputs).cast();
         return super.getCapability(cap, side);

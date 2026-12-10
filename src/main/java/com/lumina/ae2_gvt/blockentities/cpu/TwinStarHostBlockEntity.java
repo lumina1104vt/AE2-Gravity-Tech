@@ -106,16 +106,60 @@ public abstract class TwinStarHostBlockEntity extends AENetworkBlockEntity
         return 0;
     }
 
-    /** Never pushed to: the twin-star engine runs hub-internal patterns itself. */
-    @Override
-    public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
+    /** Whether other CPUs (AE2's own, or an addon's) may send this host's crafting-table patterns; only the hub says yes. */
+    protected boolean takesForeignWork() {
         return false;
     }
 
-    /** Busy for AE2's own CPUs, so a vanilla CPU never tries (and fails) to push to the hub. */
+    /**
+     * Another CPU sends a pattern kept here. Only a crafting-table pattern is taken: it is crafted at once, as a molecular assembler would,
+     * with the pattern's recipe on the materials pushed; the product and what the recipe leaves behind go into the network, where that CPU
+     * receives them. Every other pattern here (processing, synthesis) is for the twin-star engine alone, and is refused. Nothing is taken
+     * unless all of it fits into the network.
+     */
+    @Override
+    public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
+        IGrid grid = getMainNode().getGrid();
+        if (grid == null || isBusy() || level == null
+                || !(patternDetails instanceof appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern crafting))
+            return false;
+        var table = new net.minecraft.world.inventory.TransientCraftingContainer(new net.minecraft.world.inventory.AbstractContainerMenu(null, -1) {
+            @Override
+            public net.minecraft.world.item.ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player, int index) {
+                return net.minecraft.world.item.ItemStack.EMPTY;
+            }
+
+            @Override
+            public boolean stillValid(net.minecraft.world.entity.player.Player player) {
+                return false;
+            }
+        }, 3, 3);
+        crafting.fillCraftingGrid(inputHolder, table::setItem);
+        net.minecraft.world.item.ItemStack result = crafting.assemble(table, level);
+        if (result.isEmpty())
+            return false;
+        List<net.minecraft.world.item.ItemStack> products = new ArrayList<>();
+        products.add(result);
+        for (net.minecraft.world.item.ItemStack left : crafting.getRemainingItems(table))
+            if (!left.isEmpty())
+                products.add(left);
+        var storage = grid.getStorageService().getInventory();
+        var source = appeng.api.networking.security.IActionSource.ofMachine(this);
+        KeyCounter total = new KeyCounter();
+        for (net.minecraft.world.item.ItemStack product : products)
+            total.add(AEItemKey.of(product), product.getCount());
+        for (var entry : total)
+            if (storage.insert(entry.getKey(), entry.getLongValue(), appeng.api.config.Actionable.SIMULATE, source) < entry.getLongValue())
+                return false;
+        for (var entry : total)
+            storage.insert(entry.getKey(), entry.getLongValue(), appeng.api.config.Actionable.MODULATE, source);
+        return true;
+    }
+
+    /** Busy while the hub is off (or this host does not take work from other CPUs). */
     @Override
     public boolean isBusy() {
-        return true;
+        return !takesForeignWork() || !isHostActive();
     }
 
     private void patternsChanged() {

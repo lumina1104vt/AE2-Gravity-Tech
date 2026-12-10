@@ -102,6 +102,8 @@ public class HubPortBlockEntity extends AENetworkBlockEntity implements IMachine
             return net.minecraftforge.common.util.LazyOptional.of(controller::getPipeHandler).cast();
         if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER)
             return net.minecraftforge.common.util.LazyOptional.of(controller::getFluidHandler).cast();
+        if (cap == appeng.capabilities.Capabilities.CRAFTING_MACHINE)
+            return net.minecraftforge.common.util.LazyOptional.of(() -> (appeng.api.implementations.blockentities.ICraftingMachine) controller).cast();
         if (cap == appeng.capabilities.Capabilities.STORAGE || cap == appeng.capabilities.Capabilities.GENERIC_INTERNAL_INV)
             return net.minecraftforge.common.util.LazyOptional.of(controller::getInputs).cast();
         return super.getCapability(cap, side);

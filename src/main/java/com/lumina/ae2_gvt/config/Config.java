@@ -29,7 +29,7 @@ public class Config {
     public static final ForgeConfigSpec.DoubleValue DASH_SPEED;
     public static final ForgeConfigSpec.DoubleValue STOCK_COST, RECHARGE_FE;
     public static final ForgeConfigSpec.IntValue PICK_CRAFT_AMOUNT;
-    public static final ForgeConfigSpec.BooleanValue ARMOR_LINK_RANGE;
+    public static final ForgeConfigSpec.BooleanValue ARMOR_LINK_RANGE, CPU_PERF_PANEL;
     public static final ForgeConfigSpec.LongValue FUSION_OUTPUT_BUFFER;
     public static final ForgeConfigSpec.IntValue GUI_POLL_TICKS, TOOL_DELAY_TICKS, LINK_ALL_RADIUS, LINK_ALL_MAX, FORCED_IDLE_MINUTES, FORCED_MAX_JOBS;
 
@@ -64,6 +64,9 @@ public class Config {
                 .defineInRange("linkAllRadius", 16, 1, 64);
         LINK_ALL_MAX = BUILDER.comment("Machine Linker, Ctrl + right click: the most machines one click links")
                 .defineInRange("linkAllMax", 64, 1, 512);
+        CPU_PERF_PANEL = BUILDER.comment("Crafting status screens: false = the server no longer measures and sends the memory and speed panel of hub jobs",
+                "(saves a little server time per open screen; the panel disappears)")
+                .define("cpuPerfPanel", true);
         BUILDER.pop();
 
         BUILDER.comment("Fusion generator").push("fusion");
@@ -115,6 +118,7 @@ public class Config {
         {
             ExecutionSettings.set(GUI_POLL_TICKS.get(), TOOL_DELAY_TICKS.get());
             ExecutionSettings.setForced(FORCED_IDLE_MINUTES.get() * 60L, FORCED_MAX_JOBS.get());
+            ExecutionSettings.setCpuReport(CPU_PERF_PANEL.get());
         }
     }
 }

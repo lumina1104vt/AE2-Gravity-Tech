@@ -77,6 +77,10 @@ public final class Gravitons {
     }
 
     public static void register(IEventBus modEventBus) {
+        // recipe viewers show a graviton as its display item: bookmarks and recipe data turn it back into the key
+        com.lumina.twinstar.client.KeyForms.register(
+                stack -> stack.is(GRAVITON.get()) ? GravitonKey.GRAVITON : stack.is(ANTIGRAVITON.get()) ? GravitonKey.ANTIGRAVITON : null,
+                key -> key instanceof GravitonKey graviton ? graviton.displayStack() : ItemStack.EMPTY);
         // AE2 keeps its key types in a registry of its own, open only while the registries are filled
         modEventBus.addListener((net.minecraftforge.registries.RegisterEvent event) -> {
             if (event.getRegistryKey().equals(appeng.api.stacks.AEKeyTypesInternal.getRegistry().getRegistryKey()))

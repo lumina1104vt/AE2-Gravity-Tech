@@ -40,6 +40,10 @@ In the "Builder Mode" screen you can combine these:
 - Shift + right-click binds the builder to an ME network; its item information then shows "Bound to the AE network of …", and it can take blocks straight from the network.
 - When the ME network cannot be reached you are told "Cannot reach the bound ME network, using the inventory only", and only the materials in the player's inventory are used.
 
+## Once it is formed
+
+After the structure has formed, it works as long as its **controller** and its **chamber** are loaded. The rest of the structure does not have to be loaded, so you do not need to keep the whole thing in loaded chunks.
+
 ## Commands (permission needed)
 
 | Command | Effect |
