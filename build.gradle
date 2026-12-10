@@ -147,7 +147,7 @@ dependencies {
     compileOnly "maven.modrinth:ae2:${ae2_version}"
     compileOnly "maven.modrinth:guideme:${guideme_version}"
     // AE2 Wireless Terminals' API (nested inside its jar, so it is kept here): only the optional quantum terminal uses it
-    compileOnly files('libs/ae2wtlib_api-19.5.1.jar')
+    compileOnly 'de.mari_023:ae2wtlib_api:19.5.1'
     localRuntime "maven.modrinth:ae2:${ae2_version}"
     localRuntime "maven.modrinth:guideme:${guideme_version}"
 
@@ -195,6 +195,8 @@ dependencies {
 
 repositories {
     mavenCentral()  // JUnit
+    // ae2wtlib's API, published by its author
+    maven { url = 'https://modmaven.dev/'; content { includeGroup 'de.mari_023' } }
 }
 
 tasks.named('test', Test) {
