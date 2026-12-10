@@ -114,6 +114,7 @@ public final class HubStructureBlocks {
                 (be, ctx) -> be.getController() == null ? null : be.getController().getInputs());
         event.registerBlockEntity(appeng.api.AECapabilities.GENERIC_INTERNAL_INV, PORT_ENTITY.get(),
                 (be, ctx) -> be.getController() == null ? null : be.getController().getInputs());
+        event.registerBlockEntity(appeng.api.AECapabilities.CRAFTING_MACHINE, PORT_ENTITY.get(), (be, ctx) -> be.getController());
         event.registerBlockEntity(appeng.api.AECapabilities.IN_WORLD_GRID_NODE_HOST, PORT_ENTITY.get(), (be, ctx) -> be);
         // hoppers and pipes put encoded patterns into the controller, as into the test hub
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, CONTROLLER_ENTITY.get(),

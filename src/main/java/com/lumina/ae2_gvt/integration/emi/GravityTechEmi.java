@@ -52,6 +52,12 @@ public class GravityTechEmi implements EmiPlugin {
 
     @Override
     public void register(EmiRegistry registry) {
+        try {
+            appeng.api.integrations.emi.EmiStackConverters.register(new KeyConverter(
+                    Class.forName("com.moakiee.ae2lt.me.key.LightningKey", false, GravityTechEmi.class.getClassLoader())));
+        } catch (ClassNotFoundException e) {
+            // AE2 Lightning Tech is not here: no lightning to show
+        }
         // the dispatch marker is no real item: nobody looks it up
         registry.removeEmiStacks(EmiStack.of(com.lumina.ae2_gvt.items.Items.DISPATCH_MARKER.get()));
         registry.addCategory(FACTORY);
@@ -78,12 +84,15 @@ public class GravityTechEmi implements EmiPlugin {
         for (RecipeHolder<FusionRecipe> r : registry.getRecipeManager().getAllRecipesFor(Recipes.FUSION.get())) {
             FusionRecipe v = r.value();
             List<EmiIngredient> in = new java.util.ArrayList<>(ingredients(v.ingredients()));
+            java.util.Map<Integer, Component> tips = new java.util.HashMap<>();
             for (GenericStack key : v.keys()) {
                 ItemStack shown = Gravitons.shown(key);
+                tips.put(in.size(), Component.translatable("gui.ae2_gvt.fusion.jei.key", key.what().getDisplayName(),
+                        java.text.NumberFormat.getInstance().format(key.amount())));
                 in.add(EmiStack.of(shown, shown.getCount()));
             }
             registry.addRecipe(new Recipe(FUSION, r.id(), 3, in, v.results(), List.of(Component.translatable("gui.ae2_gvt.fusion.jei.info",
-                    RecipeNumbers.compact(v.temperature()), String.format("%.1f", v.time() / 20.0), String.format("%.1f", v.power())))));
+                    RecipeNumbers.compact(v.temperature()), String.format("%.1f", v.time() / 20.0), String.format("%.1f", v.power())))).withTips(tips));
         }
     }
 
@@ -95,6 +104,7 @@ public class GravityTechEmi implements EmiPlugin {
         private static final int RESULT_COLUMNS = 3;
         private final int columns, rows;
         private final List<Component> lines;
+        private final java.util.Map<Integer, Component> tips = new java.util.HashMap<>();
 
         Recipe(EmiRecipeCategory category, ResourceLocation id, int columns, List<EmiIngredient> in, List<ItemStack> results, List<Component> lines) {
             super(category, id, columns * SLOT + 30 + RESULT_COLUMNS * SLOT, 3 * SLOT + lines.size() * 10 + 2);
@@ -105,10 +115,19 @@ public class GravityTechEmi implements EmiPlugin {
             results.forEach(s -> outputs.add(EmiStack.of(s, s.getCount())));
         }
 
+        /** What the slots of some inputs say besides what they hold (by input index). */
+        Recipe withTips(java.util.Map<Integer, Component> by) {
+            tips.putAll(by);
+            return this;
+        }
+
         @Override
         public void addWidgets(WidgetHolder widgets) {
-            for (int i = 0; i < inputs.size(); i++)
-                widgets.add(new CountedEmiSlot(inputs.get(i), (i % columns) * SLOT, (i / columns) * SLOT));
+            for (int i = 0; i < inputs.size(); i++) {
+                var slot = widgets.add(new CountedEmiSlot(inputs.get(i), (i % columns) * SLOT, (i / columns) * SLOT));
+                if (tips.containsKey(i))
+                    slot.appendTooltip(tips.get(i));
+            }
             int arrow = columns * SLOT + 3;
             widgets.addTexture(EmiTexture.EMPTY_ARROW, arrow, (rows * SLOT - 17) / 2);
             for (int i = 0; i < outputs.size(); i++)
@@ -152,7 +171,7 @@ public class GravityTechEmi implements EmiPlugin {
         @Override
         public void addWidgets(WidgetHolder widgets) {
             widgets.addDrawable(0, 0, FactoryRecipeLook.WIDTH, FactoryRecipeLook.HEIGHT,
-                    (g, mouseX, mouseY, delta) -> FactoryRecipeLook.draw(g, recipe));
+                    (g, mouseX, mouseY, delta) -> FactoryRecipeLook.draw(g, recipe, FactoryRecipeLook::inSlot, false));
             if (!recipe.networkCosts().isEmpty())
                 widgets.addTooltipText(FactoryRecipeLook.networkTooltip(recipe), FactoryRecipeLook.INPUT_X,
                         FactoryRecipeLook.LINE_Y - 1, FactoryRecipeLook.WIDTH - 2 * FactoryRecipeLook.INPUT_X, 11);
@@ -171,6 +190,14 @@ public class GravityTechEmi implements EmiPlugin {
                 widgets.add(new CountedEmiSlot(keep, left - 1, top - 1)).drawBack(false)
                         .appendTooltip(Component.translatable("gui.ae2_gvt.factory.jei.kept"));
                 widgets.addDrawable(left, top, 16, 16, (g, mouseX, mouseY, delta) -> FactoryRecipeLook.drawKept(g, 0, 0));
+                at++;
+            }
+            // lightning and the like go in the slots too, as the factory takes them from there: a pattern then carries them
+            for (var cost : recipe.networkCosts()) {
+                if (!FactoryRecipeLook.inSlot(cost) || at >= FactoryRecipeLook.SLOTS)
+                    continue;
+                widgets.add(new CountedEmiSlot(new KeyEmiStack(cost.what(), cost.amount()), x(FactoryRecipeLook.INPUT_X, at), y(at)))
+                        .drawBack(false);
                 at++;
             }
             for (int i = 0; i < outputs.size() && i < FactoryRecipeLook.SLOTS; i++)

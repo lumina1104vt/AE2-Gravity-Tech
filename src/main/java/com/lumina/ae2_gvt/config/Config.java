@@ -29,7 +29,7 @@ public class Config {
     public static final ModConfigSpec.DoubleValue DASH_SPEED;
     public static final ModConfigSpec.DoubleValue STOCK_COST, RECHARGE_FE;
     public static final ModConfigSpec.IntValue PICK_CRAFT_AMOUNT;
-    public static final ModConfigSpec.BooleanValue ARMOR_LINK_RANGE;
+    public static final ModConfigSpec.BooleanValue ARMOR_LINK_RANGE, CPU_PERF_PANEL, REAL_CRAFTING;
     public static final ModConfigSpec.LongValue FUSION_OUTPUT_BUFFER;
     public static final ModConfigSpec.IntValue GUI_POLL_TICKS, TOOL_DELAY_TICKS, LINK_ALL_RADIUS, LINK_ALL_MAX, FORCED_IDLE_MINUTES, FORCED_MAX_JOBS;
 
@@ -64,6 +64,12 @@ public class Config {
                 .defineInRange("linkAllRadius", 16, 1, 64);
         LINK_ALL_MAX = BUILDER.comment("Machine Linker, Ctrl + right click: the most machines one click links")
                 .defineInRange("linkAllMax", 64, 1, 512);
+        REAL_CRAFTING = BUILDER.comment("Crafting-table patterns the twin-star hub finishes itself: false = it takes the materials and gives what the pattern was written with;",
+                "true = it runs the real recipe with the items it actually uses, so tools that wear, tools that do not, and buckets leave what the recipe says")
+                .define("realCrafting", false);
+        CPU_PERF_PANEL = BUILDER.comment("Crafting status screens: false = the server no longer measures and sends the memory and speed panel of hub jobs",
+                "(saves a little server time per open screen; the panel disappears)")
+                .define("cpuPerfPanel", true);
         BUILDER.pop();
 
         BUILDER.comment("Fusion generator").push("fusion");
@@ -113,6 +119,8 @@ public class Config {
         {
             ExecutionSettings.set(GUI_POLL_TICKS.get(), TOOL_DELAY_TICKS.get());
             ExecutionSettings.setForced(FORCED_IDLE_MINUTES.get() * 60L, FORCED_MAX_JOBS.get());
+            ExecutionSettings.setCpuReport(CPU_PERF_PANEL.get());
+            ExecutionSettings.setRealCrafting(REAL_CRAFTING.get());
         }
     }
 }

@@ -22,6 +22,8 @@ import net.minecraft.world.inventory.MenuType;
 public class GravityFactoryMenu extends AEBaseMenu {
     /** AE2's toolbox: the cards of a carried Network Tool, put into the machine from here. */
     private final appeng.menu.ToolboxMenu toolbox;
+    private static final String SET_EJECT = "setEject";
+    private static final String RETURN_INPUTS = "returnInputs";
     private final GravityFactoryBlockEntity factory;
     /** the factory's input and output slots, and what each shows */
     private final Map<Slot, Held> held = new IdentityHashMap<>();
@@ -38,10 +40,14 @@ public class GravityFactoryMenu extends AEBaseMenu {
     public long energyCapacity;
     @GuiSync(13)
     public long parallel = 1;
+    @GuiSync(14)
+    public boolean ejecting;
 
     public GravityFactoryMenu(MenuType<?> menuType, int id, Inventory playerInventory, GravityFactoryBlockEntity factory) {
         super(menuType, id, playerInventory, factory);
         this.factory = factory;
+        registerClientAction(SET_EJECT, Boolean.class, this::setEjecting);
+        registerClientAction(RETURN_INPUTS, this::returnInputs);
         var inputs = factory.getInputs().createMenuWrapper();
         for (int i = 0; i < inputs.size(); i++) {
             Slot slot = this.addSlot(new AppEngSlot(inputs, i), GravityFactory.INPUT_ROWS[i / GravityFactory.ROW_SLOTS]);
@@ -102,6 +108,24 @@ public class GravityFactoryMenu extends AEBaseMenu {
             from.inventory().insert(from.index(), key, stack.getCount(), Actionable.MODULATE);
     }
 
+    /** The eject button: pushes the outputs into the blocks around the factory. */
+    public void setEjecting(boolean on) {
+        if (isClientSide()) {
+            ejecting = on;
+            sendClientAction(SET_EJECT, on);
+        } else {
+            factory.setEjecting(on);
+        }
+    }
+
+    /** The return button: the input slots' contents go back into the network. */
+    public void returnInputs() {
+        if (isClientSide())
+            sendClientAction(RETURN_INPUTS);
+        else
+            factory.returnInputs();
+    }
+
     public appeng.menu.ToolboxMenu getToolbox() {
         return toolbox;
     }
@@ -114,6 +138,7 @@ public class GravityFactoryMenu extends AEBaseMenu {
             energy = factory.energyStored();
             energyCapacity = factory.energyCapacity();
             parallel = factory.parallel();
+            ejecting = factory.isEjecting();
         }
         super.broadcastChanges();
     }

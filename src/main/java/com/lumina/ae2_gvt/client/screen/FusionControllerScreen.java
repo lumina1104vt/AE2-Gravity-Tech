@@ -52,6 +52,18 @@ public class FusionControllerScreen extends AEBaseScreen<FusionControllerMenu> {
 
     public FusionControllerScreen(FusionControllerMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        addToLeftToolbar(new appeng.client.gui.widgets.IconButton(btn -> menu.returnInputs()) {
+            @Override
+            protected Icon getIcon() {
+                return Icon.ARROW_LEFT;
+            }
+
+            @Override
+            public java.util.List<Component> getTooltipMessage() {
+                return java.util.List.of(Component.translatable("gui.ae2_gvt.return_inputs"),
+                        Component.translatable("gui.ae2_gvt.return_inputs.hint").withStyle(net.minecraft.ChatFormatting.GRAY));
+            }
+        });
         widgets.add("setCap", new TabButton(Icon.LEVEL_ENERGY, Component.translatable("gui.ae2_gvt.fusion.cap"),
                 btn -> switchToScreen(new FusionCapScreen(this))));
         if (menu.getToolbox().isPresent())

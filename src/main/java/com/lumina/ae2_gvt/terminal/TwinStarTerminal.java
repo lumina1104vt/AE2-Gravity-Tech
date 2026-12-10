@@ -91,11 +91,14 @@ public final class TwinStarTerminal {
                     .buildUnregistered(ResourceLocation.fromNamespaceAndPath(AE2GravityTech.MODID, ID)));
 
     /** the wireless one: AE2's wireless terminal with this screen */
-    public static final DeferredItem<WirelessTwinStarTerminalItem> WIRELESS_ITEM = AE2GravityTech.ITEMS.registerItem("wireless_" + ID,
-            props -> new WirelessTwinStarTerminalItem(() -> appeng.core.AEConfig.instance().getWirelessTerminalBattery().getAsDouble(), props.stacksTo(1)));
+    public static final DeferredItem<appeng.items.tools.powered.WirelessTerminalItem> WIRELESS_ITEM = AE2GravityTech.ITEMS.registerItem("wireless_" + ID,
+            props -> net.neoforged.fml.ModList.get().isLoaded("ae2wtlib")
+                    ? com.lumina.ae2_gvt.compat.wtlib.QuantumTerminal.createItem()     // one of AE2 Wireless Terminals' own: takes its cards
+                    : new WirelessTwinStarTerminalItem(() -> appeng.core.AEConfig.instance().getWirelessTerminalBattery().getAsDouble(), props.stacksTo(1)));
 
     public static final DeferredHolder<MenuType<?>, MenuType<TwinStarPatternTermMenu>> WIRELESS_MENU = MENUS.register("wireless_" + ID,
-            () -> MenuTypeBuilder.<TwinStarPatternTermMenu, WirelessTwinStarTerminalMenuHost>create(TwinStarPatternTermMenu::new,
+            () -> net.neoforged.fml.ModList.get().isLoaded("ae2wtlib") ? com.lumina.ae2_gvt.compat.wtlib.QuantumTerminal.menuType()
+                    : MenuTypeBuilder.<TwinStarPatternTermMenu, WirelessTwinStarTerminalMenuHost>create(TwinStarPatternTermMenu::new,
                     WirelessTwinStarTerminalMenuHost.class)
                     .buildUnregistered(ResourceLocation.fromNamespaceAndPath(AE2GravityTech.MODID, "wireless_" + ID)));
 

@@ -36,6 +36,11 @@ public final class FactoryRecipeLook {
 
     /** Everything but the items, from the recipe's top left corner. */
     public static void draw(GuiGraphics g, GravityProcessingRecipe r) {
+        draw(g, r, cost -> false, false);
+    }
+
+    /** {@code inSlot}: the costs a viewer shows as ingredients in the slots after the materials (not in the text line). */
+    public static void draw(GuiGraphics g, GravityProcessingRecipe r, java.util.function.Predicate<GenericStack> inSlot, boolean drawCounts) {
         // the GUI panel: its top edge, the rows with the slots, a plain stretch for the text, its bottom edge
         g.blit(GUI, 0, 0, 0, 0, WIDTH, 3);
         g.blit(GUI, 0, 3, 0, 16, WIDTH, 59);
@@ -53,7 +58,16 @@ public final class FactoryRecipeLook {
         if (r.antigravitons() > 0)
             first.append("・").append(Component.translatable("item.ae2_gvt.antigraviton"))
                     .append(" " + RecipeNumbers.compact(r.antigravitons()));
-        drawCosts(g, first, r.networkCosts());
+        List<GenericStack> text = new ArrayList<>(r.networkCosts());
+        text.removeIf(inSlot);
+        drawCosts(g, first, text);
+        int at = Math.min(FactoryRecipeLook.SLOTS, slotsTaken(r));
+        for (GenericStack cost : r.networkCosts())
+            if (inSlot.test(cost) && at < SLOTS) {
+                if (drawCounts)
+                    RecipeNumbers.drawCount(g, cost.amount(), INPUT_X + (at % COLUMNS) * SLOT, SLOT_Y + (at / COLUMNS) * SLOT);
+                at++;
+            }
     }
 
     /**
@@ -80,6 +94,16 @@ public final class FactoryRecipeLook {
             x = g.drawString(font, " " + RecipeNumbers.compact(cost.amount()), x + ICON, 0, TEXT, false);
         }
         g.pose().popPose();
+    }
+
+    /** AE2 Lightning Tech's lightning: a cost that both recipe viewers show as an ingredient in a slot, not in the text line. */
+    public static boolean inSlot(GenericStack cost) {
+        return cost.what().getClass().getName().equals("com.moakiee.ae2lt.me.key.LightningKey");
+    }
+
+    /** How many input slots the materials, fluids and kept items fill; the costs shown as slots come after them. */
+    public static int slotsTaken(GravityProcessingRecipe r) {
+        return r.ingredients().size() + r.fluidIngredients().size() + r.catalysts().size();
     }
 
     /** What to say over the cost line at x, y (from the recipe's corner); nothing elsewhere. */

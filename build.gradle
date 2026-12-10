@@ -146,6 +146,8 @@ dependencies {
     // AE2: we build against it (the terminal extends AE2's classes) and run it in the dev client
     compileOnly "maven.modrinth:ae2:${ae2_version}"
     compileOnly "maven.modrinth:guideme:${guideme_version}"
+    // AE2 Wireless Terminals' API (nested inside its jar, so it is kept here): only the optional quantum terminal uses it
+    compileOnly files('libs/ae2wtlib_api-19.5.1.jar')
     localRuntime "maven.modrinth:ae2:${ae2_version}"
     localRuntime "maven.modrinth:guideme:${guideme_version}"
 

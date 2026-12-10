@@ -189,6 +189,9 @@ public class AE2GravityTech {
         BlockEntities.register(modEventBus);
         AntigravityArmor.register(modEventBus);
         com.lumina.ae2_gvt.terminal.TwinStarTerminal.register(modEventBus);
+        // the quantum twin-star terminal exists only with AE2 Wireless Terminals
+        if (net.neoforged.fml.ModList.get().isLoaded("ae2wtlib"))
+            com.lumina.ae2_gvt.compat.wtlib.QuantumTerminal.register();
         com.lumina.ae2_gvt.hole.GravityHole.register(modEventBus);
         com.lumina.ae2_gvt.hole.BlackHoleCrater.register(modEventBus);   // natural black holes
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(com.lumina.ae2_gvt.structure.FusionCommands::register);

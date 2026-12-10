@@ -162,7 +162,9 @@ public class FusionJei implements IModPlugin {
             for (SizedIngredient in : r.ingredients())
                 input(builder, slot++).addItemStacks(Arrays.stream(in.ingredient().getItems()).map(s -> s.copyWithCount(in.count())).toList());
             for (GenericStack key : r.keys())
-                input(builder, slot++).addItemStacks(List.of(Gravitons.shown(key)));
+                input(builder, slot++).addItemStacks(List.of(Gravitons.shown(key)))
+                        .addRichTooltipCallback((view, tooltip) -> tooltip.add(Component.translatable("gui.ae2_gvt.fusion.jei.key",
+                                key.what().getDisplayName(), java.text.NumberFormat.getInstance().format(key.amount()))));
             List<ItemStack> results = r.results();
             for (int i = 0; i < results.size() && i < 3 * ROWS; i++)
                 builder.addSlot(RecipeIngredientRole.OUTPUT, OUT_X + 1 + (i % 3) * SLOT, 1 + (i / 3) * SLOT)

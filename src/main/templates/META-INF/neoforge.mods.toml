@@ -178,3 +178,18 @@ config="${mod_id}.mixins.json"
     versionRange="[0,)"
     ordering="AFTER"
     side="BOTH"
+
+# AE2 Wireless Terminals: optional; this mod registers first (BEFORE), so its items exist when ae2wtlib collects the terminals
+[[dependencies.${mod_id}]]
+    modId="ae2wtlib"
+    type="optional"
+    versionRange="*"
+    ordering="BEFORE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="ae2wtlib_api"
+    type="optional"
+    versionRange="*"
+    ordering="BEFORE"
+    side="BOTH"

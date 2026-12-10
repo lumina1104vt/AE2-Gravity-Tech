@@ -129,6 +129,8 @@ public final class BlockEntities {
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, FUSION_CONTROLLER.get(),
                 (be, ctx) -> be.getFluidHandler());
         event.registerBlockEntity(AECapabilities.ME_STORAGE, FUSION_CONTROLLER.get(), (be, ctx) -> be.getInputs());
+        // pattern providers hand it the whole pattern
+        event.registerBlockEntity(AECapabilities.CRAFTING_MACHINE, FUSION_CONTROLLER.get(), (be, ctx) -> be);
         event.registerBlockEntity(AECapabilities.GENERIC_INTERNAL_INV, FUSION_CONTROLLER.get(), (be, ctx) -> be.getInputs());
         // FE cables on an energy port feed the controller of the chamber it is built into
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, ENERGY_PORT.get(),

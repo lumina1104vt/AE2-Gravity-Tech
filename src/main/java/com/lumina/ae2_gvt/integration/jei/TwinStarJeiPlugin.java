@@ -185,7 +185,9 @@ public class TwinStarJeiPlugin implements IModPlugin {
         private static @Nullable GenericStack toGenericStack(ITypedIngredient<?> ingredient) {
             Optional<ItemStack> item = ingredient.getItemStack();
             if (item.isPresent()) {
-                return GenericStack.fromItemStack(item.get());
+                // a graviton shows as its display item here: the pattern needs the key
+                var form = com.lumina.twinstar.client.KeyForms.keyOf(item.get());
+                return form != null ? new GenericStack(form, item.get().getCount()) : GenericStack.fromItemStack(item.get());
             }
             Optional<GenericStack> fluid = ingredient.getIngredient(NeoForgeTypes.FLUID_STACK).map(GenericStack::fromFluidStack);
             return fluid.isPresent() ? fluid.get() : Converters.convert(ingredient);

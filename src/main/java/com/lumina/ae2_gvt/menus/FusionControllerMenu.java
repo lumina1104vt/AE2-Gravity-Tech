@@ -20,6 +20,7 @@ public class FusionControllerMenu extends AEBaseMenu implements IProgressProvide
             OUTPUT_ROWS = rows("FUSION_OUTPUT_ROW_");
 
     private static final String SET_CAP = "setEnergyCap", SET_MARK = "setMarkAmount";
+    private static final String RETURN_INPUTS = "returnInputs";
 
     private final FusionControllerBlockEntity controller;
 
@@ -46,6 +47,7 @@ public class FusionControllerMenu extends AEBaseMenu implements IProgressProvide
         super(menuType, id, playerInventory, controller);
         this.controller = controller;
         registerClientAction(SET_CAP, Long.class, this::setEnergyCap);
+        registerClientAction(RETURN_INPUTS, this::returnInputs);
         registerClientAction(SET_MARK, MarkAmount.class, m -> setMarkAmount(m.slot, m.amount));
         energyCap = controller.energyCap();
         var marks = controller.getMarks().createMenuWrapper();
@@ -98,6 +100,14 @@ public class FusionControllerMenu extends AEBaseMenu implements IProgressProvide
     public static final class MarkAmount {
         public int slot;
         public long amount;
+    }
+
+    /** The return button: the input slots' contents go back into the network. */
+    public void returnInputs() {
+        if (isClientSide())
+            sendClientAction(RETURN_INPUTS);
+        else
+            controller.returnInputs();
     }
 
     public void setEnergyCap(long cap) {
