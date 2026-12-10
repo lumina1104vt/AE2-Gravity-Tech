@@ -176,7 +176,7 @@ config="${mod_id}.mixins.json"
     modId="neoecoae"
     type="optional"
     versionRange="[0,)"
-    ordering="AFTER"
+    ordering="NONE"
     side="BOTH"
 
 # AE2 Wireless Terminals: optional; this mod registers first (BEFORE), so its items exist when ae2wtlib collects the terminals
