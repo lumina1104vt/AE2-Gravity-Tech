@@ -182,6 +182,9 @@ public class AE2GravityTech {
         BlockEntities.register(modEventBus);
         AntigravityArmor.register(modEventBus);
         com.lumina.ae2_gvt.terminal.TwinStarTerminal.register(modEventBus);
+        if (net.minecraftforge.fml.ModList.get().isLoaded("ae2wtlib"))
+            modEventBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) -> e.enqueueWork(
+                    com.lumina.ae2_gvt.compat.wtlib.QuantumTerminal::register));
         com.lumina.ae2_gvt.hole.GravityHole.register(modEventBus);
         com.lumina.ae2_gvt.hole.BlackHoleCrater.register(modEventBus);   // natural black holes
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(com.lumina.ae2_gvt.structure.FusionCommands::register);

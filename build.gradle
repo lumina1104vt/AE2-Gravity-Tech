@@ -191,6 +191,7 @@ dependencies {
     // The mods on Modrinth are obfuscated (SRG): the mod* configurations remap them to the names we write.
     modCompileOnly "maven.modrinth:ae2:${ae2_version}"
     modCompileOnly "maven.modrinth:guideme:${guideme_version}"
+    modCompileOnly "maven.modrinth:applied-energistics-2-wireless-terminals:${ae2wtlib_version}"
     modRuntimeOnly "maven.modrinth:ae2:${ae2_version}"
     modRuntimeOnly "maven.modrinth:guideme:${guideme_version}"
 
