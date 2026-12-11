@@ -18,7 +18,7 @@ public final class QuantumTerminal {
         return new QuantumTerminalItem();
     }
 
-    /** Tells ae2wtlib about the terminal. Called after registration, when the item and the menu type exist. */
+    /** Tells ae2wtlib about the terminal. Called from the last-priority ITEMS register event: our item and menu type exist, AE2 still takes hotkeys. */
     public static void register() {
         var item = (IUniversalWirelessTerminalItem) TwinStarTerminal.WIRELESS_ITEM.get();
         WUTHandler.addTerminal("twin_star_pattern",
