@@ -195,6 +195,7 @@ public class AE2GravityTech {
         com.lumina.ae2_gvt.hole.GravityHole.register(modEventBus);
         com.lumina.ae2_gvt.hole.BlackHoleCrater.register(modEventBus);   // natural black holes
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(com.lumina.ae2_gvt.structure.FusionCommands::register);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(com.lumina.ae2_gvt.blocks.WrenchDismantle::onRightClickBlock);
         com.lumina.ae2_gvt.rift.SpaceRift.register(modEventBus);   // the tear of an annihilation TNT, 破碎星空
         com.lumina.ae2_gvt.quantum.QuantumController.register(modEventBus);
         com.lumina.ae2_gvt.graviton.Gravitons.register(modEventBus);
