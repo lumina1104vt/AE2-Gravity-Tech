@@ -194,6 +194,7 @@ public class AE2GravityTech {
         com.lumina.ae2_gvt.hole.GravityHole.register(modEventBus);
         com.lumina.ae2_gvt.hole.BlackHoleCrater.register(modEventBus);   // natural black holes
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(com.lumina.ae2_gvt.structure.FusionCommands::register);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(com.lumina.ae2_gvt.blocks.WrenchDismantle::onRightClickBlock);
         com.lumina.ae2_gvt.dev.DevChecks.init();
         com.lumina.ae2_gvt.rift.SpaceRift.register(modEventBus);   // the tear of an annihilation TNT, 破碎星空
         com.lumina.ae2_gvt.quantum.QuantumController.register(modEventBus);

@@ -36,16 +36,20 @@ public final class Blocks {
             BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(2.2f, 11f).sound(SoundType.METAL));
 
     public static final DeferredBlock<BuddingParadox> ALMOST_FLAWLESS_BUDDING_PARADOX = Blocks.BLOCKS.registerBlock(
-            "almost_flawless_budding_paradox", BuddingParadox::new);
+            "almost_flawless_budding_paradox", BuddingParadox::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).strength(3.0f, 5.0f).requiresCorrectToolForDrops().sound(SoundType.AMETHYST).randomTicks());
     public static final DeferredBlock<BuddingParadox> FLAWED_BUDDING_PARADOX = Blocks.BLOCKS.registerBlock(
-            "flawed_budding_paradox", BuddingParadox::new);
+            "flawed_budding_paradox", BuddingParadox::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).strength(3.0f, 5.0f).requiresCorrectToolForDrops().sound(SoundType.AMETHYST).randomTicks());
     public static final DeferredBlock<BuddingParadox> CHIPPED_BUDDING_PARADOX = Blocks.BLOCKS.registerBlock(
-            "chipped_budding_paradox", BuddingParadox::new);
+            "chipped_budding_paradox", BuddingParadox::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).strength(3.0f, 5.0f).requiresCorrectToolForDrops().sound(SoundType.AMETHYST).randomTicks());
     public static final DeferredBlock<BuddingParadox> DAMAGED_BUDDING_PARADOX = Blocks.BLOCKS.registerBlock(
-            "damaged_budding_paradox", BuddingParadox::new);
+            "damaged_budding_paradox", BuddingParadox::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).strength(3.0f, 5.0f).requiresCorrectToolForDrops().sound(SoundType.AMETHYST).randomTicks());
 
     public static final DeferredBlock<GravityFactory> GRAVITY_FACTORY = Blocks.BLOCKS.registerBlock(
-            "gravity_processing_factory", GravityFactory::new);
+            "gravity_processing_factory", GravityFactory::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.2f, 11f).sound(SoundType.METAL));
     public static final DeferredBlock<FusionController> FUSION_CONTROLLER = BLOCKS.registerBlock("fusion_controller",
             FusionController::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.2f, 11f).sound(SoundType.METAL));
     public static final DeferredBlock<ContainmentGlassBlock> CONTAINMENT_GLASS = BLOCKS.registerBlock("containment_glass",
@@ -78,7 +82,7 @@ public final class Blocks {
             p -> new GeneratorBlock(com.lumina.ae2_gvt.blockentities.PowerGeneratorBlockEntity.Kind.ACCRETION, p), openGeneratorProps());
 
     public static final DeferredBlock<DummyTwinStarCPU> TWINSTAR_CPU = Blocks.BLOCKS.registerBlock(
-            "dummy_twinstar_cpu", DummyTwinStarCPU::new);
+            "dummy_twinstar_cpu", DummyTwinStarCPU::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.2f, 11f).sound(SoundType.METAL));
 
     public static void register(IEventBus bus) {
         BLOCKS.register(bus);

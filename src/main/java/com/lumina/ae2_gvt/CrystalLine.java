@@ -31,23 +31,27 @@ public record CrystalLine(
         var processor = Items.ITEMS.registerSimpleItem(prefix + "_processor");
         var alloyDust = Items.ITEMS.registerSimpleItem(prefix + "_alloy_dust");
         var alloyIngot = Items.ITEMS.registerSimpleItem(prefix + "_alloy_ingot");
-        var block = Blocks.BLOCKS.registerSimpleBlock(prefix + "_block", BlockBehaviour.Properties.of().mapColor(color).lightLevel(state -> blockLight));
+        var block = Blocks.BLOCKS.registerSimpleBlock(prefix + "_block", BlockBehaviour.Properties.of().mapColor(color).strength(3.0f, 5.0f).requiresCorrectToolForDrops().lightLevel(state -> blockLight));
         var blockItem = Items.ITEMS.registerSimpleBlockItem(block);
         var smallBud = Blocks.BLOCKS.registerBlock("small_" + prefix + "_bud",
                 p -> new AmethystClusterBlock(3, 4, p),
-                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f));
+                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f).requiresCorrectToolForDrops()
+                        .sound(net.minecraft.world.level.block.SoundType.AMETHYST_CLUSTER));
         var smallBudItem = Items.ITEMS.registerSimpleBlockItem(smallBud);
         var mediumBud = Blocks.BLOCKS.registerBlock("medium_" + prefix + "_bud",
                 p -> new AmethystClusterBlock(4, 3, p),
-                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f));
+                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f).requiresCorrectToolForDrops()
+                        .sound(net.minecraft.world.level.block.SoundType.AMETHYST_CLUSTER));
         var mediumBudItem = Items.ITEMS.registerSimpleBlockItem(mediumBud);
         var largeBud = Blocks.BLOCKS.registerBlock("large_" + prefix + "_bud",
                 p -> new AmethystClusterBlock(5, 3, p),
-                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f));
+                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f).requiresCorrectToolForDrops()
+                        .sound(net.minecraft.world.level.block.SoundType.AMETHYST_CLUSTER));
         var largeBudItem = Items.ITEMS.registerSimpleBlockItem(largeBud);
         var cluster = Blocks.BLOCKS.registerBlock(prefix + "_cluster",
                 p -> new AmethystClusterBlock(6, 3, p),
-                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f));
+                BlockBehaviour.Properties.of().mapColor(color).noOcclusion().strength(1.5f).requiresCorrectToolForDrops()
+                        .sound(net.minecraft.world.level.block.SoundType.AMETHYST_CLUSTER));
         var clusterItem = Items.ITEMS.registerSimpleBlockItem(cluster);
         return new CrystalLine(crystal, dust, circuit, processor, alloyDust, alloyIngot, blockItem, smallBudItem, mediumBudItem, largeBudItem, clusterItem);
     }
